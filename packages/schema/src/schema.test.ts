@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import demoProject from "../../../projects/demo/project.json";
+import { validateProject, type Project } from "./index.js";
+
+const demo = demoProject as unknown as Project;
+const clone = <T>(value: T): T => structuredClone(value);
+const codes = (value: unknown): string[] => validateProject(value).diagnostics.map(({ code }) => code);
+
+describe("validateProject", () => {
+  it("accepts the normalized demo project with explicit alternative endings", () => {
+    const result = validateProject(demo);
+    expect(result.valid).toBe(true);
+    expect(result.diagnostics.filter(({ severity }) => severity === "error")).toEqual([]);
+    expect(result.project?.scenes.filter((scene) => scene.rules.some((rule) =>
+      rule.actions.some((action) => action.type === "story.end"),
+    ))).toHaveLength(2);
+  });
+
+  it("rejects duplicate IDs in a collection", () => {
+    const project = clone(demo);
+    project.assets.push({ ...project.assets[0]! });
+    expect(codes(project)).toContain("id.duplicate");
+  });
+
+  it("rejects broken references", () => {
+    const project = clone(demo);
+    project.scenes[0]!.instances[0]!.panelId = "missing-panel";
+    expect(codes(project)).toContain("reference.panel");
+  });
+
+  it("rejects variable assignments with an incompatible type", () => {
+    const project = clone(demo);
+    project.variables.push({ id: "visits", type: "number", initial: 0 });
+    project.scenes[0]!.rules[0]!.actions[0] = {
+      type: "variable.set",
+      variableId: "visits",
+      value: { kind: "literal", value: "many" },
+    };
+    expect(codes(project)).toContain("type.variable-set");
+  });
+
+  it("rejects unknown object properties structurally", () => {
+    const project = clone(demo);
+    (project.scenes[0] as unknown as Record<string, unknown>).unexpected = true;
+    expect(codes(project).some((code) => code.startsWith("structure."))).toBe(true);
+  });
+
+  it("rejects invalid ranges", () => {
+    const project = clone(demo);
+    project.scenes[0]!.instances[0]!.transform.opacity = 1.5;
+    expect(codes(project).some((code) => code.startsWith("structure."))).toBe(true);
+  });
+
+  it("rejects actions after a terminal transition", () => {
+    const project = clone(demo);
+    project.scenes[1]!.rules[0]!.actions.push({ type: "checkpoint.save" });
+    expect(codes(project)).toContain("action.after-transition");
+  });
+
+  it("rejects malformed or invalidly targeted animation tracks", () => {
+    const project = clone(demo);
+    project.animations.push({
+      id: "fade",
+      sceneId: "opening",
+      durationMs: 1000,
+      tracks: [{
+        target: { kind: "panel", instanceId: "missing-instance", property: "opacity" },
+        keyframes: [
+          { atMs: 0, value: 0, easing: "linear" },
+          { atMs: 1001, value: 1, easing: "linear" },
+        ],
+      }],
+    });
+    expect(codes(project)).toContain("reference.instance");
+    expect(codes(project)).toContain("animation.keyframe-range");
+  });
+
+  it("rejects event fields unavailable for a trigger", () => {
+    const project = clone(demo);
+    project.scenes[0]!.rules[0]!.when = {
+      op: "eq",
+      left: { kind: "eventField", field: "reactionMs" },
+      right: { kind: "literal", value: "quick" },
+    };
+    expect(codes(project)).toContain("type.comparison");
+    project.scenes[0]!.rules[0]!.trigger = { type: "scene.enter" };
+    expect(codes(project)).toContain("event-field.unavailable");
+  });
+
+  it("rejects unsafe relative paths", () => {
+    const project = clone(demo);
+    project.assets[0]!.path = "../private/image.png";
+    expect(codes(project)).toContain("path.unsafe");
+    project.assets[0]!.path = "%2e%2e/private/image.png";
+    expect(codes(project)).toContain("path.unsafe");
+  });
+
+  it("rejects unknown schema versions structurally", () => {
+    const project = clone(demo);
+    (project.manifest as unknown as { schemaVersion: string }).schemaVersion = "0.2.0";
+    expect(codes(project).some((code) => code.startsWith("structure."))).toBe(true);
+  });
+
+  it("limits deeply nested imported conditions before schema parsing", () => {
+    const project = clone(demo);
+    let condition: unknown = {
+      op: "eq",
+      left: { kind: "literal", value: true },
+      right: { kind: "literal", value: true },
+    };
+    for (let depth = 0; depth < 70; depth += 1) {
+      condition = { op: "not", item: condition };
+    }
+    (project.scenes[0]!.rules[0] as unknown as { when: unknown }).when = condition;
+    expect(codes(project)).toContain("structure.depth-limit");
+  });
+});
