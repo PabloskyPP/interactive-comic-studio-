@@ -1,0 +1,276 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "demo-project",
+    "contentVersion": "1.0.0",
+    "title": "La decisión",
+    "stage": {
+      "width": 1920,
+      "height": 1080
+    },
+    "entrySceneId": "opening",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": [
+        "project.json"
+      ],
+      "panels": [
+        "project.json"
+      ],
+      "scenes": [
+        "project.json"
+      ],
+      "animations": [
+        "project.json"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "background",
+      "kind": "image",
+      "path": "assets/background.svg",
+      "mime": "image/svg+xml"
+    }
+  ],
+  "variables": [
+    {
+      "id": "name",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "space-pressed",
+      "type": "boolean",
+      "initial": false
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-one",
+      "title": "Una decisión",
+      "sceneIds": [
+        "opening",
+        "ending-a",
+        "ending-b"
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "opening-panel",
+      "width": 1920,
+      "height": 1080,
+      "layers": [
+        {
+          "id": "background-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "greeting",
+          "rect": {
+            "x": 500,
+            "y": 180,
+            "width": 920,
+            "height": 180
+          },
+          "text": "¿Cómo te llamas, {{name}}?"
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "instances": [
+        {
+          "id": "opening-instance",
+          "panelId": "opening-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1920,
+            "height": 1080,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 960,
+        "y": 540,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "name-entry",
+          "type": "text",
+          "prompt": "¿Cómo te llamas?",
+          "maxLength": 40,
+          "initiallyEnabled": true
+        },
+        {
+          "id": "space-test",
+          "type": "key",
+          "code": "Space",
+          "initiallyEnabled": true,
+          "label": "Pulsa espacio para continuar"
+        },
+        {
+          "id": "choose-path",
+          "type": "choice",
+          "prompt": "¿Qué camino tomas?",
+          "initiallyEnabled": true,
+          "options": [
+            {
+              "id": "path-a",
+              "label": "El bosque"
+            },
+            {
+              "id": "path-b",
+              "label": "La costa"
+            }
+          ]
+        }
+      ],
+      "rules": [
+        {
+          "id": "save-name",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "name-entry"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "name",
+              "value": {
+                "kind": "eventField",
+                "field": "value"
+              }
+            }
+          ]
+        },
+        {
+          "id": "record-key-test",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "space-test"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "space-pressed",
+              "value": {
+                "kind": "literal",
+                "value": true
+              }
+            }
+          ]
+        },
+        {
+          "id": "choose-ending-a",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "choose-path"
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "kind": "eventField",
+              "field": "value"
+            },
+            "right": {
+              "kind": "literal",
+              "value": "path-a"
+            }
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "name",
+              "value": {
+                "kind": "literal",
+                "value": "Aventurero"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-a"
+            }
+          ],
+          "otherwise": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-a",
+      "instances": [],
+      "camera": {
+        "x": 960,
+        "y": 540,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-a",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-b",
+      "instances": [],
+      "camera": {
+        "x": 960,
+        "y": 540,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-b",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}
