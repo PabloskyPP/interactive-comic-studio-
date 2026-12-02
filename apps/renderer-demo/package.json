@@ -1,0 +1,19 @@
+{
+  "name": "renderer-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@ics/renderer": "workspace:*",
+    "@ics/runtime": "workspace:*",
+    "@ics/schema": "workspace:*",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.4"
+  }
+}

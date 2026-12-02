@@ -1,6 +1,6 @@
 # Interactive Comic Studio — ICS-001 / ICS-002
 
-This repository contains the shared v0.1.0 narrative data schema and static validator described in [`docs/03-data-model.md`](docs/03-data-model.md), plus the pure narrative engine described in [`docs/05-narrative-engine.md`](docs/05-narrative-engine.md). It includes no editor, renderer, database, or external service.
+This repository contains the shared v0.1.0 narrative data schema and static validator described in [`docs/03-data-model.md`](docs/03-data-model.md), the pure narrative engine described in [`docs/05-narrative-engine.md`](docs/05-narrative-engine.md), and the shared React renderer described in [`docs/07-visual-renderer.md`](docs/07-visual-renderer.md). It includes no editor, reader, database, or external service.
 
 ## Requirements and setup on Windows
 
@@ -12,9 +12,10 @@ corepack prepare pnpm@10.11.0 --activate
 pnpm install --frozen-lockfile
 pnpm test
 pnpm typecheck
+pnpm dev:renderer
 ```
 
-The root `package.json` pins TypeScript 5.8.3 and Vitest 3.2.6. The shared schema package pins Zod 4.6.6. The lockfile records the complete dependency resolution; use `--frozen-lockfile` for reproducible installs.
+Use `pnpm build:renderer` to compile the demo for production. The root `package.json` pins TypeScript 5.8.3, Vitest 3.2.6, and Vite 6.4.4. The lockfile records the complete dependency resolution; use `--frozen-lockfile` for reproducible installs.
 
 ## Layout
 
@@ -22,9 +23,13 @@ The root `package.json` pins TypeScript 5.8.3 and Vitest 3.2.6. The shared schem
 - `projects/demo/project.json`: normalized fixture with a name prompt, physical-key interaction, and two explicitly terminal choice branches.
 - `projects/demo/assets/background.svg`: text-based placeholder asset referenced by the fixture.
 - `packages/runtime`: pure narrative engine (`@ics/runtime`, ICS-002) with injectable clock, interactions, timers, checkpoints and restore. No React, DOM or external services.
+- `packages/renderer`: shared React composition renderer (`@ics/renderer`, ICS-003), pure geometry utilities, safe text interpolation, asset resolver contract, and optional runtime adapter.
+- `apps/renderer-demo`: independent Vite app for exercising composition and runtime updates; see [`docs/07-visual-renderer.md`](docs/07-visual-renderer.md).
+- `projects/renderer-demo`: validated demo project and original schematic SVG assets.
 - `projects/runtime-demo/project.json`: fixture exercising the runtime (text, timed key, choice, `once`, `otherwise`, checkpoint).
 - `docs/03-data-model.md`: normative v0.1.0 contract.
 - `docs/05-narrative-engine.md`: engine API, semantics, decisions and limitations.
+- `docs/07-visual-renderer.md`: renderer API, coordinate system, asset policy, demo and verification instructions.
 
 ## Validation boundary
 

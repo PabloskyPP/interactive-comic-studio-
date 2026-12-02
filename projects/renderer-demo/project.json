@@ -1,0 +1,146 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "renderer-demo",
+    "contentVersion": "1.0.0",
+    "title": "Demostración del renderer",
+    "stage": { "width": 800, "height": 450 },
+    "entrySceneId": "composition",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": ["project.json"],
+      "panels": ["project.json"],
+      "scenes": ["project.json"],
+      "animations": ["project.json"]
+    }
+  },
+  "assets": [
+    { "id": "sky", "kind": "image", "path": "assets/sky.svg", "mime": "image/svg+xml" },
+    { "id": "character", "kind": "image", "path": "assets/character.svg", "mime": "image/svg+xml" },
+    { "id": "bubble", "kind": "image", "path": "assets/bubble.svg", "mime": "image/svg+xml" },
+    { "id": "missing", "kind": "image", "path": "assets/missing.png", "mime": "image/png" }
+  ],
+  "variables": [
+    { "id": "heroName", "type": "string", "initial": "Luz" },
+    { "id": "visits", "type": "number", "initial": 2 },
+    { "id": "isBrave", "type": "boolean", "initial": true }
+  ],
+  "chapters": [{ "id": "chapter", "title": "La plaza", "sceneIds": ["composition", "after"] }],
+  "panels": [
+    {
+      "id": "hero-panel",
+      "width": 260,
+      "height": 180,
+      "layers": [
+        {
+          "id": "sky-layer",
+          "assetId": "sky",
+          "rect": { "x": 0, "y": 0, "width": 260, "height": 180 },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        },
+        {
+          "id": "hero-layer",
+          "assetId": "character",
+          "rect": { "x": 55, "y": 10, "width": 150, "height": 165 },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 2
+        },
+        {
+          "id": "missing-layer",
+          "assetId": "missing",
+          "rect": { "x": 8, "y": 8, "width": 35, "height": 28 },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 3
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "hello",
+          "rect": { "x": 15, "y": 12, "width": 205, "height": 72 },
+          "text": "¡Hola, {{heroName}}!",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "small-panel",
+      "width": 180,
+      "height": 120,
+      "layers": [
+        {
+          "id": "small-sky",
+          "assetId": "sky",
+          "rect": { "x": 0, "y": 0, "width": 180, "height": 120 },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        },
+        {
+          "id": "small-hero",
+          "assetId": "character",
+          "rect": { "x": 50, "y": 12, "width": 80, "height": 100 },
+          "opacity": 0.88,
+          "visible": true,
+          "zIndex": 1
+        }
+      ],
+      "bubbles": []
+    }
+  ],
+  "scenes": [
+    {
+      "id": "composition",
+      "instances": [
+        {
+          "id": "hero-left",
+          "panelId": "hero-panel",
+          "transform": { "x": 35, "y": 115, "width": 260, "height": 180, "rotation": -6, "opacity": 1, "zIndex": 0, "visible": true }
+        },
+        {
+          "id": "hero-copy",
+          "panelId": "hero-panel",
+          "transform": { "x": 220, "y": 135, "width": 190, "height": 150, "rotation": 8, "opacity": 0.92, "zIndex": 2, "visible": true }
+        },
+        {
+          "id": "small-right",
+          "panelId": "small-panel",
+          "transform": { "x": 500, "y": 180, "width": 180, "height": 120, "rotation": 0, "opacity": 1, "zIndex": 1, "visible": true }
+        }
+      ],
+      "camera": { "x": 400, "y": 225, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "advance-to-after",
+          "trigger": { "type": "advance" },
+          "actions": [{ "type": "scene.goto", "sceneId": "after" }]
+        }
+      ]
+    },
+    {
+      "id": "after",
+      "instances": [
+        {
+          "id": "after-panel",
+          "panelId": "small-panel",
+          "transform": { "x": 310, "y": 160, "width": 180, "height": 120, "rotation": 0, "opacity": 1, "zIndex": 0, "visible": true }
+        }
+      ],
+      "camera": { "x": 400, "y": 225, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "return-to-composition",
+          "trigger": { "type": "advance" },
+          "actions": [{ "type": "scene.goto", "sceneId": "composition" }]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}
