@@ -771,3 +771,437 @@ describe("runtime demo story and checkpoints", () => {
     expect(engine.getSnapshot().status).toBe("running");
   });
 });
+
+// ---------------------------------------------------------------- ICS-002B regressions
+
+const playClip = (clipId: string) => ({ type: "animation.play" as const, clipId });
+const track = (target: object, from: number, to: number) => ({
+  target,
+  keyframes: [
+    { atMs: 0, value: from, easing: "linear" },
+    { atMs: 100, value: to, easing: "linear" },
+  ],
+});
+const clipOf = (id: string, tracks: unknown[]) => ({ id, sceneId: "a", durationMs: 100, tracks });
+const boxX = { kind: "panel", instanceId: "a-box", property: "x" };
+const layerOpacity = { kind: "layer", instanceId: "a-box", layerId: "layer", property: "opacity" };
+const tokenOf = (commands: RuntimeCommand[], clipId: string, nth = 0): number =>
+  (commands.filter((c) => c.type === "animation.play" && c.clipId === clipId)[nth] as { token: number }).token;
+
+describe("ICS-002B.1 animation track ownership", () => {
+  const overlapping = (extraRules: unknown[] = [], extraInteractions: unknown[] = []) =>
+    boot(
+      project(
+        [
+          scene("a", {
+            interactions: extraInteractions,
+            rules: [onEnter("play", [playClip("A"), playClip("B")]), ...extraRules],
+          }),
+        ],
+        [clipOf("A", [track(boxX, 0, 10), track(layerOpacity, 1, 0.2)]), clipOf("B", [track(boxX, 0, 77)])],
+      ),
+    );
+
+  it("cancels only the lost track and keeps the rest of the playback", () => {
+    const { engine, commands } = overlapping();
+    expect(commands.filter((c) => c.type.startsWith("animation."))).toEqual([
+      { type: "animation.play", clipId: "A", token: expect.any(Number), generation: 1 },
+      { type: "animation.cancelTracks", clipId: "A", token: tokenOf(commands, "A"), targets: [boxX] },
+      { type: "animation.play", clipId: "B", token: expect.any(Number), generation: 1 },
+    ]);
+    expect(engine.getSnapshot().activeAnimations.map((a) => a.clipId)).toEqual(["A", "B"]);
+  });
+
+  it("keeps B's position when A finishes later, and still applies A's remaining opacity", () => {
+    const { engine, commands } = overlapping();
+    engine.send({ type: "animation.finished", clipId: "B", token: tokenOf(commands, "B") });
+    expect(engine.getSnapshot().instances[0]?.transform.x).toBe(77);
+    engine.send({ type: "animation.finished", clipId: "A", token: tokenOf(commands, "A") });
+    const state = engine.getSnapshot();
+    expect(state.instances[0]?.transform.x).toBe(77);
+    expect(state.layerOverrides).toEqual([{ instanceId: "a-box", layerId: "layer", opacity: 0.2 }]);
+  });
+
+  it("does not let A overwrite a direct write made after it started", () => {
+    const { engine, commands } = boot(
+      project(
+        [scene("a", { interactions: [keyInteraction("k")], rules: [onEnter("play", [playClip("A")]), onResult("w", "k", [{ type: "panel.patch", instanceId: "a-box", patch: { x: 5 } }])] })],
+        [clipOf("A", [track(boxX, 0, 10), track(layerOpacity, 1, 0.2)])],
+      ),
+    );
+    engine.submitInteraction({ interactionId: "k" });
+    expect(commands.some((c) => c.type === "animation.cancelTracks")).toBe(true);
+    engine.send({ type: "animation.finished", clipId: "A", token: tokenOf(commands, "A") });
+    expect(engine.getSnapshot().instances[0]?.transform.x).toBe(5);
+    expect(engine.getSnapshot().layerOverrides[0]?.opacity).toBe(0.2);
+  });
+
+  it("ignores the finish of an older playback of the same clip", () => {
+    const { engine, commands } = boot(
+      project(
+        [scene("a", { rules: [onEnter("play", [playClip("A")]), { id: "again", trigger: { type: "advance" }, actions: [playClip("A")] }, { id: "done", trigger: { type: "animation.finished", clipId: "A" }, actions: [add("n", 1)] }] })],
+        [clipOf("A", [track(boxX, 0, 10)])],
+      ),
+    );
+    const first = tokenOf(commands, "A");
+    engine.send({ type: "advance" });
+    const second = tokenOf(commands, "A", 1);
+    expect(second).not.toBe(first);
+    expect(commands).toContainEqual({ type: "animation.cancel", clipId: "A", token: first });
+    expect(engine.send({ type: "animation.finished", clipId: "A", token: first })).toEqual({ status: "ignored", reason: "unknown-animation" });
+    expect(engine.getSnapshot().variables.n).toBe(0);
+    expect(engine.send({ type: "animation.finished", clipId: "A", token: second })).toEqual({ status: "accepted" });
+    expect(engine.getSnapshot().variables.n).toBe(1);
+  });
+});
+
+describe("ICS-002B.2 semantic checkpoint validation", () => {
+  const world = () =>
+    boot(
+      project([
+        scene("a", {
+          interactions: [
+            textInteraction("t", 3),
+            keyInteraction("kt", 500, false),
+            keyInteraction("k", undefined, false),
+            { id: "c", type: "choice", prompt: "?", options: [{ id: "o1", label: "1" }], initiallyEnabled: false },
+          ],
+          rules: [onEnter("once-rule", [add("n", 1)], { once: true }), onEnter("many", [add("n", 1)])],
+        }),
+        scene("b"),
+      ]),
+    );
+  const base = () => {
+    const harness = world();
+    const result = harness.engine.createCheckpoint();
+    if (!result.ok) throw new Error(result.reason);
+    return { ...harness, checkpoint: result.checkpoint };
+  };
+  const entry = (extra: object) => ({ sceneId: "a", interactionId: "t", outcome: "success" as const, value: "ab" as string | number, ...extra });
+  const mutations: [string, (c: ReturnType<typeof clone<ReturnType<typeof base>["checkpoint"]>>) => void][] = [
+    ["extra instance", (c) => c.instances.push({ ...clone(c.instances[0]!), id: "ghost" })],
+    ["missing instance", (c) => void (c.instances = [])],
+    ["duplicate instance", (c) => c.instances.push(clone(c.instances[0]!))],
+    ["wrong panel", (c) => void (c.instances[0]!.panelId = "other")],
+    ["unknown layer", (c) => c.layerOverrides.push({ instanceId: "a-box", layerId: "nope", opacity: 0.5 })],
+    ["override of foreign instance", (c) => c.layerOverrides.push({ instanceId: "b-box", layerId: "layer", opacity: 0.5 })],
+    ["duplicate overrides", (c) => c.layerOverrides.push({ instanceId: "a-box", layerId: "layer", opacity: 0.1 }, { instanceId: "a-box", layerId: "layer", opacity: 0.9 })],
+    ["unknown rule", (c) => void (c.consumedRuleIds = ["ghost"])],
+    ["non-once rule", (c) => void (c.consumedRuleIds = ["many"])],
+    ["duplicate consumed rule", (c) => void (c.consumedRuleIds = ["once-rule", "once-rule"])],
+    ["duplicate enabled interaction", (c) => void (c.enabledInteractionIds = ["t", "t"])],
+    ["timed interaction enabled", (c) => void (c.enabledInteractionIds = ["kt"])],
+    ["history of unknown scene", (c) => c.history.push(entry({ sceneId: "zzz" }))],
+    ["history of unknown interaction", (c) => c.history.push(entry({ interactionId: "zzz" }))],
+    ["history of interaction from another scene", (c) => c.history.push(entry({ sceneId: "b" }))],
+    ["text value of wrong type", (c) => c.history.push(entry({ value: 5 }))],
+    ["text value too long", (c) => c.history.push(entry({ value: "abcd" }))],
+    ["unknown choice option", (c) => c.history.push(entry({ interactionId: "c", value: "o9" }))],
+    ["value on a key interaction", (c) => c.history.push(entry({ interactionId: "k" }))],
+    ["timeout of an untimed interaction", (c) => c.history.push({ sceneId: "a", interactionId: "k", outcome: "timeout" })],
+    ["timeout carrying a value", (c) => c.history.push({ sceneId: "a", interactionId: "kt", outcome: "timeout", value: "x" })],
+  ];
+
+  it("accepts the untouched checkpoint", () => {
+    const { checkpoint, engine } = base();
+    const save = engine.createSaveGame(checkpoint, { saveId: "s", createdAt: "2026-01-01T00:00:00.000Z" });
+    expect(engine.restoreSaveGame(save)).toEqual({ ok: true });
+    const withHistory = clone(checkpoint);
+    withHistory.history.push(entry({}), { sceneId: "a", interactionId: "kt", outcome: "timeout" });
+    expect(engine.restoreSaveGame({ ...save, checkpoint: withHistory })).toEqual({ ok: true });
+  });
+
+  it.each(mutations)("rejects %s without touching the engine or emitting effects", (_name, mutate) => {
+    const { checkpoint, engine, commands } = base();
+    const broken = clone(checkpoint);
+    mutate(broken);
+    const save = engine.createSaveGame(broken, { saveId: "s", createdAt: "2026-01-01T00:00:00.000Z" });
+    const before = engine.getSnapshot();
+    const seen: unknown[] = [];
+    engine.subscribe((s) => seen.push(s));
+    const emitted = commands.length;
+    expect(engine.restoreSaveGame(save)).toMatchObject({ ok: false, reason: "invalid-checkpoint" });
+    expect(engine.getSnapshot()).toBe(before);
+    expect(commands).toHaveLength(emitted);
+    expect(seen).toEqual([]);
+  });
+});
+
+describe("ICS-002B.3 global pause", () => {
+  const audioAndAnimation = () =>
+    boot(
+      project(
+        [
+          scene("a", {
+            rules: [
+              onEnter("fx", [
+                playClip("A"),
+                { type: "audio.play", assetId: "sfx", playbackId: "snd", channel: "effects", loop: false, scope: "scene", volume: 1 },
+                { type: "timer.start", timerId: "t", durationMs: 100 },
+              ]),
+              { id: "anim", trigger: { type: "animation.finished", clipId: "A" }, actions: [add("n", 1), goto("b")] },
+              { id: "audio", trigger: { type: "audio.finished", playbackId: "snd" }, actions: [add("n", 10)] },
+              { id: "timer", trigger: { type: "timer.elapsed", timerId: "t" }, actions: [add("n", 100)] },
+            ],
+          }),
+          scene("b"),
+        ],
+        [clipOf("A", [track(boxX, 0, 10)])],
+      ),
+    );
+  const audioToken = (commands: RuntimeCommand[]) => (commands.find((c) => c.type === "audio.play") as { token: number }).token;
+
+  it("emits typed pause and resume commands and freezes the logical clock", () => {
+    const { engine, commands, clock } = audioAndAnimation();
+    commands.length = 0;
+    clock.advance(30);
+    engine.pause();
+    const frozen = engine.getSnapshot().activePlayMs;
+    clock.advance(1000);
+    engine.tick();
+    expect(engine.getSnapshot().activePlayMs).toBe(frozen);
+    engine.resume();
+    expect(commands.map((c) => c.type)).toEqual(["runtime.paused", "runtime.resumed"]);
+    expect(engine.getSnapshot().activePlayMs).toBe(30);
+  });
+
+  it("defers audio completions during pause and applies them once on resume", () => {
+    const { engine, commands } = audioAndAnimation();
+    const token = audioToken(commands);
+    engine.pause();
+    expect(engine.send({ type: "audio.finished", playbackId: "snd", token })).toEqual({ status: "deferred", reason: "paused" });
+    expect(engine.send({ type: "audio.finished", playbackId: "snd", token })).toMatchObject({ status: "ignored" });
+    expect(engine.send({ type: "audio.finished", playbackId: "snd", token: token + 99 })).toMatchObject({ status: "ignored" });
+    expect(engine.getSnapshot().variables.n).toBe(0);
+    expect(engine.getSnapshot().stable).toBe(false);
+    engine.resume();
+    expect(engine.getSnapshot().variables.n).toBe(10);
+    expect(engine.send({ type: "audio.finished", playbackId: "snd", token })).toMatchObject({ status: "ignored" });
+  });
+
+  it("does not change scene during pause and revalidates deferred tokens on resume", () => {
+    const { engine, commands } = audioAndAnimation();
+    const animation = tokenOf(commands, "A");
+    const audio = audioToken(commands);
+    engine.pause();
+    engine.send({ type: "animation.finished", clipId: "A", token: animation });
+    engine.send({ type: "audio.finished", playbackId: "snd", token: audio });
+    expect(engine.getSnapshot()).toMatchObject({ sceneId: "a", paused: true });
+    expect(engine.getSnapshot().instances[0]?.transform.x).toBe(0);
+    engine.resume();
+    // The animation completion leaves the scene; the scene-scoped audio completion is no longer valid.
+    expect(engine.getSnapshot()).toMatchObject({ sceneId: "b" });
+    expect(engine.getSnapshot().variables.n).toBe(1);
+  });
+
+  it("neither fires timers nor accepts input or advance while paused", () => {
+    const { engine, clock } = audioAndAnimation();
+    clock.advance(50);
+    engine.pause();
+    clock.advance(500);
+    engine.tick();
+    expect(engine.send({ type: "advance" })).toEqual({ status: "ignored", reason: "paused" });
+    expect(engine.getSnapshot().variables.n).toBe(0);
+    engine.resume();
+    engine.tick();
+    expect(engine.getSnapshot().variables.n).toBe(0);
+    clock.advance(49);
+    engine.tick();
+    expect(engine.getSnapshot().variables.n).toBe(0);
+    clock.advance(1);
+    engine.tick();
+    expect(engine.getSnapshot().variables.n).toBe(100);
+  });
+
+  it("does not run timer-driven transitions while paused", () => {
+    const { engine, clock } = boot(
+      project([scene("a", { rules: [onEnter("go", [{ type: "timer.start", timerId: "t", durationMs: 100 }]), { id: "t", trigger: { type: "timer.elapsed", timerId: "t" }, actions: [goto("b")] }] }), scene("b")]),
+    );
+    clock.advance(99);
+    engine.pause();
+    clock.advance(10_000);
+    engine.tick();
+    expect(engine.getSnapshot().sceneId).toBe("a");
+    engine.resume();
+    clock.advance(1);
+    engine.tick();
+    expect(engine.getSnapshot().sceneId).toBe("b");
+  });
+});
+
+describe("ICS-002B.4 stale events and ordering", () => {
+  const swapping = (trigger: unknown[]) =>
+    boot(
+      project([
+        scene("a", { interactions: [keyInteraction("k", 100)], rules: [...trigger, onResult("timeout", "k", [goto("b")])] }),
+        scene("b", { interactions: [keyInteraction("k")], rules: [] }),
+      ]),
+    );
+
+  it("re-validates scene generation after timers resolved inside submitInteraction", () => {
+    const { engine, clock } = swapping([]);
+    const generation = engine.getSnapshot().sceneGeneration;
+    clock.advance(150);
+    expect(engine.submitInteraction({ interactionId: "k", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(engine.getSnapshot()).toMatchObject({ sceneId: "b" });
+    expect(engine.getSnapshot().history.map((h) => h.outcome)).toEqual(["timeout"]);
+    expect(engine.getSnapshot().enabledInteractions.map((i) => i.interactionId)).toEqual(["k"]);
+  });
+
+  it("rejects the old activation token when the new scene reuses the interaction ID", () => {
+    const { engine, clock } = swapping([]);
+    const token = engine.getSnapshot().enabledInteractions[0]!.activationToken;
+    clock.advance(150);
+    expect(engine.submitInteraction({ interactionId: "k", activationToken: token })).toEqual({ status: "ignored", reason: "stale-activation" });
+    expect(engine.getSnapshot().history).toHaveLength(1);
+  });
+
+  it("resolves due timers before advance and external completions", () => {
+    const { engine, clock, commands } = boot(
+      project(
+        [
+          scene("a", { rules: [onEnter("go", [{ type: "timer.start", timerId: "t", durationMs: 100 }, playClip("A")]), { id: "t", trigger: { type: "timer.elapsed", timerId: "t" }, actions: [goto("b")] }] }),
+          scene("b"),
+        ],
+        [clipOf("A", [track(boxX, 0, 10)])],
+      ),
+    );
+    const generation = engine.getSnapshot().sceneGeneration;
+    const token = tokenOf(commands, "A");
+    clock.advance(100);
+    expect(engine.send({ type: "advance", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(engine.send({ type: "animation.finished", clipId: "A", token })).toMatchObject({ status: "ignored" });
+    expect(engine.getSnapshot().sceneId).toBe("b");
+  });
+
+  it("still accepts a key press exactly at the deadline", () => {
+    const { engine, clock } = swapping([]);
+    clock.advance(100);
+    expect(engine.submitInteraction({ interactionId: "k", code: "Space" })).toEqual({ status: "accepted" });
+    expect(engine.getSnapshot().history[0]?.outcome).toBe("success");
+  });
+
+  it("validates physical key codes from keyboard adapters", () => {
+    const { engine } = swapping([]);
+    expect(engine.submitInteraction({ interactionId: "k", code: "KeyA" })).toEqual({ status: "rejected", reason: "wrong-key" });
+    expect(engine.submitInteraction({ interactionId: "k", code: 32 as unknown as string })).toEqual({ status: "rejected", reason: "wrong-key" });
+    expect(engine.getSnapshot().history).toEqual([]);
+  });
+
+  it("queues calls made from listeners instead of running them inline", () => {
+    const { engine } = boot(demo);
+    const observed: { result: unknown; historyInside: number }[] = [];
+    let reentered = false;
+    engine.subscribe((s) => {
+      if (s.variables.name === "Ana" && !reentered) {
+        reentered = true;
+        const result = engine.submitInteraction({ interactionId: "reaction-key" });
+        observed.push({ result, historyInside: engine.getSnapshot().history.length });
+      }
+    });
+    engine.submitInteraction({ interactionId: "name-entry", value: "Ana" });
+    expect(observed).toEqual([{ result: { status: "deferred", reason: "reentrant" }, historyInside: 1 }]);
+    expect(engine.getSnapshot().history.map((h) => h.interactionId)).toEqual(["name-entry", "reaction-key"]);
+  });
+});
+
+describe("ICS-002B.5 time freezes when the story stops", () => {
+  it("keeps active time constant after story.end", () => {
+    const { engine, clock } = boot(
+      project([scene("a", { interactions: [keyInteraction("k")], rules: [onResult("end", "k", [{ type: "story.end" }])] })]),
+    );
+    clock.advance(40);
+    engine.submitInteraction({ interactionId: "k" });
+    expect(engine.getSnapshot().status).toBe("ended");
+    clock.advance(500);
+    expect(engine.getSnapshot().activePlayMs).toBe(40);
+    engine.tick();
+    clock.advance(500);
+    expect(engine.getSnapshot().activePlayMs).toBe(40);
+  });
+
+  it("keeps active time constant after a fault", () => {
+    const { engine, clock } = boot(
+      project([scene("a", { rules: [onEnter("loop", [goto("a")])] })]),
+      { maxAutoTransitions: 3 },
+    );
+    expect(engine.getSnapshot().status).toBe("faulted");
+    const frozen = engine.getSnapshot().activePlayMs;
+    clock.advance(900);
+    expect(engine.getSnapshot().activePlayMs).toBe(frozen);
+  });
+});
+
+describe("ICS-002B.7 immutability of commands", () => {
+  it("delivers deeply frozen commands", () => {
+    const { commands } = boot(
+      project([scene("a", { rules: [onEnter("fx", [playClip("A")])] })], [clipOf("A", [track(boxX, 0, 10)])]),
+    );
+    expect(commands.length).toBeGreaterThan(0);
+    for (const command of commands) expect(Object.isFrozen(command)).toBe(true);
+  });
+});
+
+describe("ICS-002B review 2", () => {
+  const timerSwap = () => {
+    const h = boot(
+      project([
+        scene("a", { interactions: [keyInteraction("k")], rules: [onEnter("go", [{ type: "timer.start", timerId: "t", durationMs: 100 }]), { id: "t", trigger: { type: "timer.elapsed", timerId: "t" }, actions: [goto("b")] }] }),
+        scene("b"),
+      ]),
+    );
+    const seen: string[] = [];
+    h.engine.subscribe((s) => seen.push(String(s.sceneId)));
+    h.commands.length = 0;
+    return { ...h, seen, generation: h.engine.getSnapshot().sceneGeneration };
+  };
+
+  it("notifies subscribers of timer effects when submitInteraction is rejected", () => {
+    const { engine, clock, seen, commands, generation } = timerSwap();
+    clock.advance(100);
+    expect(engine.submitInteraction({ interactionId: "k", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(seen).toEqual(["b"]);
+    expect(commands.map((c) => c.type)).toEqual(["scene.entered"]);
+  });
+
+  it("notifies subscribers of timer effects when send is rejected", () => {
+    const { engine, clock, seen, commands, generation } = timerSwap();
+    clock.advance(100);
+    expect(engine.send({ type: "advance", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(seen).toEqual(["b"]);
+    expect(commands.map((c) => c.type)).toEqual(["scene.entered"]);
+  });
+
+  it("runs tick, pause and resume requested from listeners exactly once, in order", () => {
+    const { engine, commands, clock } = boot(demo);
+    const order: string[] = [];
+    let step = 0;
+    engine.subscribe(() => {
+      if (step === 0) {
+        step = 1;
+        engine.pause();
+        engine.tick();
+        engine.resume();
+      }
+    });
+    engine.onCommand((c) => {
+      if (c.type === "runtime.paused" || c.type === "runtime.resumed") order.push(c.type);
+    });
+    clock.advance(10);
+    engine.submitInteraction({ interactionId: "name-entry", value: "Ana" });
+    expect(order).toEqual(["runtime.paused", "runtime.resumed"]);
+    expect(engine.getSnapshot().paused).toBe(false);
+    expect(commands.filter((c) => c.type === "runtime.paused")).toHaveLength(1);
+  });
+
+  it("runs pause and resume requested from command listeners", () => {
+    const { engine, commands } = boot(demo);
+    engine.onCommand((c) => {
+      if (c.type === "runtime.paused") engine.resume();
+    });
+    engine.subscribe(() => undefined);
+    engine.pause();
+    expect(engine.getSnapshot().paused).toBe(false);
+    expect(commands.filter((c) => c.type === "runtime.resumed")).toHaveLength(1);
+  });
+});

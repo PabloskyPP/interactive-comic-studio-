@@ -1,4 +1,4 @@
-import type { Camera, Checkpoint, PanelInstance, Scalar } from "@ics/schema";
+import type { AnimationClip, Camera, Checkpoint, PanelInstance, Scalar } from "@ics/schema";
 
 export type RuntimeStatus = "idle" | "running" | "ended" | "faulted";
 
@@ -47,11 +47,17 @@ export type EngineSnapshot = {
 };
 
 /** Typed requests for adapters. The engine never touches browser APIs itself. */
+export type AnimationTarget = AnimationClip["tracks"][number]["target"];
+
 export type RuntimeCommand =
   | { type: "scene.entered"; sceneId: string; generation: number }
   | { type: "scene.restored"; sceneId: string; generation: number }
   | { type: "animation.play"; clipId: string; token: number; generation: number }
   | { type: "animation.cancel"; clipId: string; token: number }
+  /** The playback keeps running but no longer owns these tracks. */
+  | { type: "animation.cancelTracks"; clipId: string; token: number; targets: AnimationTarget[] }
+  | { type: "runtime.paused" }
+  | { type: "runtime.resumed" }
   | {
       type: "audio.play";
       assetId: string;
@@ -84,6 +90,8 @@ export type ExternalEvent =
 
 export type SendResult =
   | { status: "accepted" }
+  /** Valid but not yet applied: paused completions, or calls made from a listener. */
+  | { status: "deferred"; reason: string }
   | { status: "ignored"; reason: string }
   | { status: "rejected"; reason: string };
 
