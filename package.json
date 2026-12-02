@@ -4,10 +4,15 @@
   "packageManager": "pnpm@10.11.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev:renderer": "corepack pnpm --filter renderer-demo dev",
+    "build:renderer": "corepack pnpm --filter renderer-demo build"
   },
   "devDependencies": {
+    "@types/react": "19.1.8",
+    "@types/react-dom": "19.1.2",
     "typescript": "5.8.3",
+    "vite": "6.4.4",
     "vitest": "3.2.6"
   }
 }
