@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Asset, Layer } from "@ics/schema";
 import type { AssetResolver } from "../types.js";
+import { resolveSafeAssetUrl } from "../assets/safe-url.js";
 
 type Props = {
   layer: Layer;
@@ -21,12 +22,7 @@ export function LayerRenderer({
 }: Props) {
   const [failedSrc, setFailedSrc] = useState<string>();
   if (!visible) return null;
-  let src: string | undefined;
-  try {
-    if (asset?.kind === "image") src = resolveAsset(asset);
-  } catch {
-    src = undefined;
-  }
+  const src = asset?.kind === "image" ? resolveSafeAssetUrl(resolveAsset, asset) : undefined;
   const failed = !!src && failedSrc === src;
   const missing = !src || failed;
 

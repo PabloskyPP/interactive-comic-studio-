@@ -242,8 +242,6 @@ function validateSemantics(project: Project): Diagnostic[] {
         const variable = placeholder ? variablesById.get(placeholder) : undefined;
         if (!variable) {
           report("error", "reference.text-variable", `panels.${panelIndex}.bubbles.${bubbleIndex}.text`, `Text references missing variable "${placeholder ?? ""}".`, bubble.id);
-        } else if (variable.type !== "string") {
-          report("error", "type.text-variable", `panels.${panelIndex}.bubbles.${bubbleIndex}.text`, `Text variable "${placeholder}" must have type string.`, bubble.id);
         }
       }
       for (const [field, expectedKind] of [
