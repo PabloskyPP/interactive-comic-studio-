@@ -1,0 +1,907 @@
+import {
+  SaveGameSchema,
+  validateProject,
+  type Action,
+  type AnimationClip,
+  type Camera,
+  type Checkpoint,
+  type Diagnostic,
+  type Interaction,
+  type PanelInstance,
+  type Project,
+  type SaveGame,
+  type Scalar,
+  type Scene,
+  type Trigger,
+} from "@ics/schema";
+import { monotonicClock, type Clock } from "./clock.js";
+import { evaluateCondition, resolveOperand, type EventFields } from "./condition.js";
+import type {
+  ActiveInteraction,
+  CheckpointResult,
+  EngineSnapshot,
+  ExternalEvent,
+  HistoryEntry,
+  LayerOverride,
+  RestoreResult,
+  RuntimeCommand,
+  RuntimeDiagnostic,
+  RuntimeStatus,
+  SendResult,
+  SubmitInput,
+} from "./types.js";
+
+export type EngineOptions = {
+  /** Monotonic clock; inject a FakeClock in tests. */
+  clock?: Clock;
+  /** Maximum scene.goto transitions executed within one processing chain. Default 32. */
+  maxAutoTransitions?: number;
+};
+
+export class ProjectValidationError extends Error {
+  constructor(readonly diagnostics: Diagnostic[]) {
+    super(`Project is invalid: ${diagnostics.filter((d) => d.severity === "error").length} error(s).`);
+    this.name = "ProjectValidationError";
+  }
+}
+
+type QueuedEvent = { generation: number } & (
+  | { kind: "scene.enter" }
+  | { kind: "advance" }
+  | { kind: "interaction.result"; interactionId: string; fields: EventFields }
+  | { kind: "timer.elapsed"; timerId: string }
+  | { kind: "animation.finished"; clipId: string }
+  | { kind: "audio.finished"; playbackId: string }
+);
+
+type EventBody = QueuedEvent extends infer E ? (E extends unknown ? Omit<E, "generation"> : never) : never;
+
+type Playback = { token: number; scope: "scene" | "story"; channel: string };
+
+type Run = {
+  runId: string;
+  status: RuntimeStatus;
+  sceneId: string | undefined;
+  generation: number;
+  seq: number;
+  paused: boolean;
+  accumulatedMs: number;
+  resumedAt: number;
+  variables: Record<string, Scalar>;
+  instances: PanelInstance[];
+  camera: Camera;
+  layerOverrides: LayerOverride[];
+  enabled: Map<string, ActiveInteraction>;
+  consumedInteractions: Set<string>;
+  consumedRules: Set<string>;
+  history: HistoryEntry[];
+  timers: Map<string, { deadlineMs: number; seq: number }>;
+  animations: Map<string, { token: number; tracks: Set<string> }>;
+  playback: Map<string, Playback>;
+  diagnostics: RuntimeDiagnostic[];
+  queue: QueuedEvent[];
+  autoTransitions: number;
+  pendingCheckpoint: boolean;
+};
+
+const ZERO_CAMERA: Camera = { x: 0, y: 0, zoom: 1, rotation: 0 };
+const TRANSFORM_NUMERIC = ["x", "y", "width", "height", "rotation", "opacity"] as const;
+
+const clone = <T>(value: T): T => structuredClone(value);
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+const targetKey = (target: AnimationClip["tracks"][number]["target"]): string =>
+  target.kind === "panel"
+    ? `panel:${target.instanceId}:${target.property}`
+    : target.kind === "layer"
+      ? `layer:${target.instanceId}:${target.layerId}:${target.property}`
+      : `camera:${target.property}`;
+
+function matches(trigger: Trigger, event: QueuedEvent): boolean {
+  if (trigger.type !== event.kind) return false;
+  switch (trigger.type) {
+    case "interaction.result":
+      return event.kind === "interaction.result" && event.interactionId === trigger.interactionId;
+    case "timer.elapsed":
+      return event.kind === "timer.elapsed" && event.timerId === trigger.timerId;
+    case "animation.finished":
+      return event.kind === "animation.finished" && event.clipId === trigger.clipId;
+    case "audio.finished":
+      return event.kind === "audio.finished" && event.playbackId === trigger.playbackId;
+    default:
+      return true;
+  }
+}
+
+/** Validates the input and builds an engine over an immutable copy of the project. */
+export function createEngine(input: unknown, options: EngineOptions = {}): NarrativeEngine {
+  const result = validateProject(input);
+  if (!result.valid || !result.project) throw new ProjectValidationError(result.diagnostics);
+  return new NarrativeEngine(result.project, options);
+}
+
+let runCounter = 0;
+
+export class NarrativeEngine {
+  private readonly project: Project;
+  private readonly clock: Clock;
+  private readonly maxAutoTransitions: number;
+  private readonly scenes: Map<string, Scene>;
+  private readonly clips: Map<string, AnimationClip>;
+  private readonly variableTypes: Map<string, string>;
+  private run: Run;
+  private revision = 0;
+  private notifiedRevision = 0;
+  private snapshotCache: { revision: number; activeMs: number; snapshot: EngineSnapshot } | undefined;
+  private lastCheckpoint: Checkpoint | undefined;
+  private commands: RuntimeCommand[] = [];
+  private readonly stateListeners = new Set<(snapshot: EngineSnapshot) => void>();
+  private readonly commandListeners = new Set<(command: RuntimeCommand) => void>();
+  private processing = false;
+  private busy = false;
+
+  /** Prefer {@link createEngine}; the project must already be validated. */
+  constructor(project: Project, options: EngineOptions = {}) {
+    this.project = deepFreeze(clone(project));
+    this.clock = options.clock ?? monotonicClock;
+    this.maxAutoTransitions = options.maxAutoTransitions ?? 32;
+    this.scenes = new Map(this.project.scenes.map((scene) => [scene.id, scene]));
+    this.clips = new Map(this.project.animations.map((clip) => [clip.id, clip]));
+    this.variableTypes = new Map(this.project.variables.map((v) => [v.id, v.type]));
+    this.run = this.freshRun();
+  }
+
+  // ---------------------------------------------------------------- public API
+
+  /** Starts a brand-new, independent run at the entry scene. */
+  start(): EngineSnapshot {
+    this.releaseAll();
+    this.run = this.freshRun();
+    this.lastCheckpoint = undefined;
+    const run = this.run;
+    run.status = "running";
+    run.resumedAt = this.clock.now();
+    for (const variable of this.project.variables) run.variables[variable.id] = variable.initial;
+    this.enterScene(this.project.manifest.entrySceneId);
+    this.revision += 1;
+    this.pump();
+    return this.getSnapshot();
+  }
+
+  getSnapshot(): EngineSnapshot {
+    const activeMs = this.activeMs();
+    const cached = this.snapshotCache;
+    if (cached && cached.revision === this.revision && cached.activeMs === activeMs) return cached.snapshot;
+    const snapshot = deepFreeze(this.buildSnapshot());
+    this.snapshotCache = { revision: this.revision, activeMs, snapshot };
+    return snapshot;
+  }
+
+  /** Called after each batch of changes with an immutable snapshot. Returns an unsubscribe function. */
+  subscribe(listener: (snapshot: EngineSnapshot) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => this.stateListeners.delete(listener);
+  }
+
+  /** Receives typed commands for external adapters, in emission order, after each batch. */
+  onCommand(listener: (command: RuntimeCommand) => void): () => void {
+    this.commandListeners.add(listener);
+    return () => this.commandListeners.delete(listener);
+  }
+
+  /** Submits the result of a user interaction (click, key, text, choice). */
+  submitInteraction(input: SubmitInput): SendResult {
+    const run = this.run;
+    if (run.status !== "running") return { status: "ignored", reason: "not-running" };
+    if (run.paused) return { status: "ignored", reason: "paused" };
+    if (input.sceneGeneration !== undefined && input.sceneGeneration !== run.generation) {
+      return { status: "ignored", reason: "stale-scene" };
+    }
+    this.advanceTime();
+    if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
+    const scene = this.scenes.get(run.sceneId ?? "");
+    const interaction = scene?.interactions.find(({ id }) => id === input.interactionId);
+    if (!interaction) return { status: "ignored", reason: "not-in-active-scene" };
+    const active = run.enabled.get(interaction.id);
+    if (!active) return { status: "ignored", reason: "not-enabled" };
+    if (input.activationToken !== undefined && input.activationToken !== active.activationToken) {
+      return { status: "ignored", reason: "stale-activation" };
+    }
+
+    const fields: EventFields = { outcome: "success" };
+    switch (interaction.type) {
+      case "key":
+        if (input.code !== undefined && input.code !== interaction.code) {
+          return { status: "rejected", reason: "wrong-key" };
+        }
+        break;
+      case "text":
+        if (typeof input.value !== "string") return { status: "rejected", reason: "invalid-value" };
+        if ([...input.value].length > interaction.maxLength) return { status: "rejected", reason: "text-too-long" };
+        fields.value = input.value;
+        break;
+      case "choice":
+        if (typeof input.value !== "string" || !interaction.options.some(({ id }) => id === input.value)) {
+          return { status: "rejected", reason: "invalid-option" };
+        }
+        fields.value = input.value;
+        break;
+      default:
+        break;
+    }
+    fields.reactionMs = Math.max(0, this.activeMs() - active.enabledAtMs);
+    this.resolveInteraction(interaction.id, fields);
+    this.pump();
+    return { status: "accepted" };
+  }
+
+  /** Sends an explicit advance or an externally produced completion event. */
+  send(event: ExternalEvent): SendResult {
+    const run = this.run;
+    if (run.status !== "running") return { status: "ignored", reason: "not-running" };
+    if (event.type === "advance") {
+      if (run.paused) return { status: "ignored", reason: "paused" };
+      if (event.sceneGeneration !== undefined && event.sceneGeneration !== run.generation) {
+        return { status: "ignored", reason: "stale-scene" };
+      }
+      this.enqueue({ kind: "advance" });
+    } else if (event.type === "animation.finished") {
+      const active = run.animations.get(event.clipId);
+      if (!active || active.token !== event.token) return { status: "ignored", reason: "unknown-animation" };
+      run.animations.delete(event.clipId);
+      this.applyFinalValues(event.clipId);
+      this.enqueue({ kind: "animation.finished", clipId: event.clipId });
+    } else {
+      const active = run.playback.get(event.playbackId);
+      if (!active || active.token !== event.token) return { status: "ignored", reason: "unknown-playback" };
+      run.playback.delete(event.playbackId);
+      this.enqueue({ kind: "audio.finished", playbackId: event.playbackId });
+    }
+    this.revision += 1;
+    this.pump();
+    return { status: "accepted" };
+  }
+
+  /** Resolves due timers and key timeouts against the logical clock. Call from the host loop. */
+  tick(): void {
+    this.advanceTime();
+    this.pump();
+  }
+
+  pause(): void {
+    const run = this.run;
+    if (run.status !== "running" || run.paused) return;
+    this.advanceTime();
+    run.accumulatedMs = this.activeMs();
+    run.paused = true;
+    this.revision += 1;
+    this.pump();
+  }
+
+  resume(): void {
+    const run = this.run;
+    if (run.status !== "running" || !run.paused) return;
+    run.resumedAt = this.clock.now();
+    run.paused = false;
+    this.revision += 1;
+    this.pump();
+  }
+
+  /** Creates a checkpoint, or explains why the state is not stable. */
+  createCheckpoint(): CheckpointResult {
+    this.tick();
+    return this.buildCheckpoint();
+  }
+
+  getLastCheckpoint(): Checkpoint | undefined {
+    return this.lastCheckpoint ? clone(this.lastCheckpoint) : undefined;
+  }
+
+  /** Wraps a checkpoint in a SaveGame. Timestamps and IDs are supplied by the caller (no hidden clock). */
+  createSaveGame(checkpoint: Checkpoint, meta: { saveId: string; createdAt: string; updatedAt?: string }): SaveGame {
+    return {
+      saveSchemaVersion: "0.1.0",
+      saveId: meta.saveId,
+      projectId: this.project.manifest.projectId,
+      contentVersion: this.project.manifest.contentVersion,
+      createdAt: meta.createdAt,
+      updatedAt: meta.updatedAt ?? meta.createdAt,
+      checkpoint: clone(checkpoint),
+    };
+  }
+
+  /** Restores a save without re-running scene.enter or any other effect. */
+  restoreSaveGame(input: unknown): RestoreResult {
+    const parsed = SaveGameSchema.safeParse(input);
+    if (!parsed.success) {
+      return { ok: false, reason: "invalid-save", details: parsed.error.issues.map((i) => i.message) };
+    }
+    const save = parsed.data;
+    const manifest = this.project.manifest;
+    if (save.projectId !== manifest.projectId) {
+      return { ok: false, reason: "incompatible-project", details: [`Save belongs to "${save.projectId}".`] };
+    }
+    if (save.contentVersion !== manifest.contentVersion) {
+      return {
+        ok: false,
+        reason: "incompatible-version",
+        details: [`Save is for content ${save.contentVersion}; project is ${manifest.contentVersion}.`],
+      };
+    }
+    const problems = this.checkpointProblems(save.checkpoint);
+    if (problems.length > 0) return { ok: false, reason: "invalid-checkpoint", details: problems };
+    this.applyCheckpoint(save.checkpoint);
+    return { ok: true };
+  }
+
+  // ---------------------------------------------------------------- run state
+
+  private freshRun(): Run {
+    runCounter += 1;
+    return {
+      runId: `run-${runCounter}`,
+      status: "idle",
+      sceneId: undefined,
+      generation: this.run?.generation ?? 0,
+      seq: this.run?.seq ?? 0,
+      paused: false,
+      accumulatedMs: 0,
+      resumedAt: 0,
+      variables: {},
+      instances: [],
+      camera: { ...ZERO_CAMERA },
+      layerOverrides: [],
+      enabled: new Map(),
+      consumedInteractions: new Set(),
+      consumedRules: new Set(),
+      history: [],
+      timers: new Map(),
+      animations: new Map(),
+      playback: new Map(),
+      diagnostics: [],
+      queue: [],
+      autoTransitions: 0,
+      pendingCheckpoint: false,
+    };
+  }
+
+  private activeMs(): number {
+    const run = this.run;
+    if (run.status === "idle" || run.paused) return run.accumulatedMs;
+    return run.accumulatedMs + Math.max(0, this.clock.now() - run.resumedAt);
+  }
+
+  private nextSeq(): number {
+    this.run.seq += 1;
+    return this.run.seq;
+  }
+
+  private diag(severity: "error" | "warning", code: string, message: string, ruleId?: string): void {
+    const run = this.run;
+    run.diagnostics.push({
+      severity,
+      code,
+      message,
+      ...(run.sceneId ? { sceneId: run.sceneId } : {}),
+      ...(ruleId ? { ruleId } : {}),
+    });
+  }
+
+  private emit(command: RuntimeCommand): void {
+    this.commands.push(command);
+  }
+
+  private enqueue(event: EventBody): void {
+    this.run.queue.push({ ...event, generation: this.run.generation } as QueuedEvent);
+  }
+
+  // ---------------------------------------------------------------- scenes
+
+  private enterScene(sceneId: string): void {
+    const run = this.run;
+    const scene = this.scenes.get(sceneId);
+    if (!scene) {
+      this.fault("scene.missing", `Scene "${sceneId}" does not exist.`);
+      return;
+    }
+    run.generation += 1;
+    run.sceneId = sceneId;
+    run.instances = clone(scene.instances);
+    run.camera = { ...scene.camera };
+    run.layerOverrides = [];
+    run.enabled.clear();
+    run.consumedInteractions.clear();
+    run.consumedRules.clear();
+    for (const interaction of scene.interactions) if (interaction.initiallyEnabled) this.activate(interaction);
+    this.enqueue({ kind: "scene.enter" });
+    this.emit({ type: "scene.entered", sceneId, generation: run.generation });
+  }
+
+  /** Cancels everything owned by the current scene generation (or by the whole story). */
+  private releaseScene(includeStory: boolean): void {
+    const run = this.run;
+    run.timers.clear();
+    for (const [clipId, { token }] of run.animations) this.emit({ type: "animation.cancel", clipId, token });
+    run.animations.clear();
+    for (const [playbackId, playback] of run.playback) {
+      if (includeStory || playback.scope === "scene") {
+        this.emit({ type: "audio.stop", playbackId, token: playback.token });
+        run.playback.delete(playbackId);
+      }
+    }
+    run.enabled.clear();
+    run.queue.length = 0;
+    run.pendingCheckpoint = false;
+  }
+
+  private releaseAll(): void {
+    this.releaseScene(true);
+  }
+
+  private fault(code: string, message: string): void {
+    this.diag("error", code, message);
+    this.releaseAll();
+    this.run.status = "faulted";
+  }
+
+  // ---------------------------------------------------------------- interactions
+
+  private activate(interaction: Interaction): void {
+    const run = this.run;
+    if (run.enabled.has(interaction.id)) return;
+    run.consumedInteractions.delete(interaction.id);
+    const now = this.activeMs();
+    run.enabled.set(interaction.id, {
+      interactionId: interaction.id,
+      activationToken: this.nextSeq(),
+      enabledAtMs: now,
+      ...(interaction.type === "key" && interaction.timeoutMs !== undefined
+        ? { deadlineMs: now + interaction.timeoutMs }
+        : {}),
+    });
+  }
+
+  /** Consumes the activation, records history and queues the result event. */
+  private resolveInteraction(interactionId: string, fields: EventFields): void {
+    const run = this.run;
+    run.enabled.delete(interactionId);
+    run.consumedInteractions.add(interactionId);
+    run.history.push({
+      sceneId: run.sceneId ?? "",
+      interactionId,
+      outcome: fields.outcome === "timeout" ? "timeout" : "success",
+      ...(fields.value !== undefined ? { value: fields.value } : {}),
+      ...(fields.reactionMs !== undefined ? { reactionMs: fields.reactionMs } : {}),
+    });
+    this.enqueue({ kind: "interaction.result", interactionId, fields });
+    this.revision += 1;
+  }
+
+  /**
+   * Fires timers (deadline reached) and key timeouts (deadline strictly exceeded) in deadline
+   * order, fully processing each before looking at the next so that cancellations are honoured.
+   * A press exactly at the deadline is therefore still accepted.
+   */
+  private advanceTime(): void {
+    for (;;) {
+      const run = this.run;
+      if (run.status !== "running" || run.paused) return;
+      const now = this.activeMs();
+      const due: { deadline: number; seq: number; fire: () => void }[] = [];
+      const consider = (deadline: number, seq: number, fire: () => void): void => {
+        due.push({ deadline, seq, fire });
+      };
+      for (const [timerId, timer] of run.timers) {
+        if (timer.deadlineMs <= now) {
+          consider(timer.deadlineMs, timer.seq, () => {
+            run.timers.delete(timerId);
+            this.enqueue({ kind: "timer.elapsed", timerId });
+          });
+        }
+      }
+      for (const active of run.enabled.values()) {
+        if (active.deadlineMs !== undefined && active.deadlineMs < now) {
+          consider(active.deadlineMs, active.activationToken, () =>
+            this.resolveInteraction(active.interactionId, { outcome: "timeout" }),
+          );
+        }
+      }
+      due.sort((a, b) => a.deadline - b.deadline || a.seq - b.seq);
+      const first = due[0];
+      if (!first) return;
+      first.fire();
+      this.revision += 1;
+      this.drain();
+    }
+  }
+
+  // ---------------------------------------------------------------- event processing
+
+  private pump(): void {
+    if (this.busy) return;
+    this.busy = true;
+    try {
+      for (;;) {
+        this.drain();
+        const commands = this.commands.splice(0);
+        const changed = this.revision !== this.notifiedRevision;
+        if (commands.length === 0 && !changed && this.run.queue.length === 0) break;
+        this.notifiedRevision = this.revision;
+        if (changed) {
+          const snapshot = this.getSnapshot();
+          for (const listener of [...this.stateListeners]) this.safely(() => listener(snapshot));
+        }
+        for (const command of commands) {
+          for (const listener of [...this.commandListeners]) this.safely(() => listener(command));
+        }
+      }
+    } finally {
+      this.busy = false;
+    }
+  }
+
+  private safely(fn: () => void): void {
+    try {
+      fn();
+    } catch (error) {
+      this.diag("warning", "listener.error", `A listener threw: ${String(error)}`);
+    }
+  }
+
+  private drain(): void {
+    if (this.processing) return;
+    this.processing = true;
+    const run = this.run;
+    run.autoTransitions = 0;
+    try {
+      while (run.queue.length > 0 && run.status === "running") {
+        const event = run.queue.shift()!;
+        if (event.generation !== run.generation) continue;
+        this.processEvent(event);
+        this.revision += 1;
+      }
+    } finally {
+      this.processing = false;
+    }
+    if (run.status !== "running") run.queue.length = 0;
+    this.confirmCheckpoint();
+  }
+
+  private processEvent(event: QueuedEvent): void {
+    const run = this.run;
+    const scene = this.scenes.get(run.sceneId ?? "");
+    if (!scene) return;
+    const fields: EventFields = event.kind === "interaction.result" ? event.fields : {};
+    for (const rule of scene.rules) {
+      if (!matches(rule.trigger, event)) continue;
+      if (rule.once && run.consumedRules.has(rule.id)) continue;
+      let branch: Action[];
+      if (!rule.when) {
+        branch = rule.actions;
+      } else {
+        const evaluation = evaluateCondition(rule.when, run.variables, fields);
+        if (evaluation.ok) {
+          branch = evaluation.value ? rule.actions : (rule.otherwise ?? []);
+        } else if (evaluation.code === "condition.missing-event-field") {
+          this.diag("warning", evaluation.code, evaluation.message, rule.id);
+          branch = rule.otherwise ?? [];
+        } else {
+          this.diag("error", evaluation.code, evaluation.message, rule.id);
+          continue;
+        }
+      }
+      if (branch.length === 0) continue;
+      if (rule.once) run.consumedRules.add(rule.id);
+      const generation = run.generation;
+      for (const action of branch) {
+        const terminal = this.execute(action, fields, rule.id);
+        if (terminal) break;
+      }
+      if (run.generation !== generation || run.status !== "running") return;
+    }
+  }
+
+  /** Returns true when the action was terminal (remaining actions and rules are discarded). */
+  private execute(action: Action, fields: EventFields, ruleId: string): boolean {
+    const run = this.run;
+    switch (action.type) {
+      case "variable.set": {
+        const resolved = resolveOperand(action.value, run.variables, fields);
+        if (!resolved.ok) {
+          this.diag("error", `runtime.${resolved.code}`, resolved.message, ruleId);
+        } else if (typeof resolved.value !== this.variableTypes.get(action.variableId)) {
+          this.diag("error", "runtime.type-mismatch", `Cannot assign ${typeof resolved.value} to "${action.variableId}".`, ruleId);
+        } else {
+          run.variables[action.variableId] = resolved.value;
+        }
+        return false;
+      }
+      case "variable.add": {
+        const current = run.variables[action.variableId];
+        if (typeof current !== "number") {
+          this.diag("error", "runtime.type-mismatch", `variable.add requires number variable "${action.variableId}".`, ruleId);
+        } else {
+          run.variables[action.variableId] = current + action.amount;
+        }
+        return false;
+      }
+      case "panel.patch": {
+        const instance = run.instances.find(({ id }) => id === action.instanceId);
+        if (!instance) return false;
+        const transform = instance.transform as Record<string, unknown>;
+        for (const [key, value] of Object.entries(action.patch)) {
+          if (value === undefined) continue;
+          transform[key] = value;
+          if ((TRANSFORM_NUMERIC as readonly string[]).includes(key)) {
+            this.cancelTracks([`panel:${action.instanceId}:${key}`]);
+          }
+        }
+        return false;
+      }
+      case "layer.patch": {
+        const override = this.overrideFor(action.instanceId, action.layerId);
+        if (action.patch.opacity !== undefined) {
+          override.opacity = action.patch.opacity;
+          this.cancelTracks([`layer:${action.instanceId}:${action.layerId}:opacity`]);
+        }
+        if (action.patch.visible !== undefined) override.visible = action.patch.visible;
+        return false;
+      }
+      case "camera.set":
+        run.camera = { ...action.camera };
+        this.cancelTracks(["x", "y", "zoom", "rotation"].map((p) => `camera:${p}`));
+        return false;
+      case "animation.play": {
+        const clip = this.clips.get(action.clipId);
+        if (!clip) return false;
+        const keys = clip.tracks.map(({ target }) => targetKey(target));
+        this.cancelTracks(keys);
+        const token = this.nextSeq();
+        run.animations.set(clip.id, { token, tracks: new Set(keys) });
+        this.emit({ type: "animation.play", clipId: clip.id, token, generation: run.generation });
+        return false;
+      }
+      case "audio.play": {
+        const previous = run.playback.get(action.playbackId);
+        if (previous) this.emit({ type: "audio.stop", playbackId: action.playbackId, token: previous.token });
+        const token = this.nextSeq();
+        run.playback.set(action.playbackId, { token, scope: action.scope, channel: action.channel });
+        this.emit({
+          type: "audio.play",
+          assetId: action.assetId,
+          playbackId: action.playbackId,
+          token,
+          channel: action.channel,
+          loop: action.loop,
+          scope: action.scope,
+          volume: action.volume,
+        });
+        return false;
+      }
+      case "audio.stop": {
+        const playback = run.playback.get(action.playbackId);
+        if (playback) {
+          run.playback.delete(action.playbackId);
+          this.emit({ type: "audio.stop", playbackId: action.playbackId, token: playback.token });
+        }
+        return false;
+      }
+      case "interaction.enable": {
+        const interaction = this.scenes.get(run.sceneId ?? "")?.interactions.find(({ id }) => id === action.interactionId);
+        if (interaction) this.activate(interaction);
+        return false;
+      }
+      case "interaction.disable":
+        run.enabled.delete(action.interactionId);
+        return false;
+      case "timer.start":
+        run.timers.set(action.timerId, { deadlineMs: this.activeMs() + action.durationMs, seq: this.nextSeq() });
+        return false;
+      case "timer.cancel":
+        run.timers.delete(action.timerId);
+        return false;
+      case "scene.goto":
+        run.autoTransitions += 1;
+        if (run.autoTransitions > this.maxAutoTransitions) {
+          this.fault("transition.limit", `More than ${this.maxAutoTransitions} automatic transitions in one chain.`);
+          return true;
+        }
+        this.releaseScene(false);
+        this.enterScene(action.sceneId);
+        return true;
+      case "story.end":
+        this.releaseAll();
+        run.status = "ended";
+        this.emit({ type: "story.ended" });
+        return true;
+      case "checkpoint.save":
+        run.pendingCheckpoint = true;
+        return false;
+    }
+  }
+
+  private overrideFor(instanceId: string, layerId: string): LayerOverride {
+    const run = this.run;
+    let override = run.layerOverrides.find((o) => o.instanceId === instanceId && o.layerId === layerId);
+    if (!override) {
+      override = { instanceId, layerId };
+      run.layerOverrides.push(override);
+    }
+    return override;
+  }
+
+  /** A direct write (or a newer clip) takes over a property; emptied clips are cancelled silently. */
+  private cancelTracks(keys: string[]): void {
+    for (const [clipId, animation] of this.run.animations) {
+      for (const key of keys) animation.tracks.delete(key);
+      if (animation.tracks.size === 0 && this.clips.get(clipId)?.tracks.length) {
+        this.run.animations.delete(clipId);
+        this.emit({ type: "animation.cancel", clipId, token: animation.token });
+      }
+    }
+  }
+
+  private applyFinalValues(clipId: string): void {
+    const run = this.run;
+    const clip = this.clips.get(clipId);
+    if (!clip) return;
+    for (const track of clip.tracks) {
+      const last = track.keyframes.at(-1);
+      if (!last) continue;
+      const { target } = track;
+      if (target.kind === "panel") {
+        const instance = run.instances.find(({ id }) => id === target.instanceId);
+        if (instance) instance.transform[target.property] = last.value;
+      } else if (target.kind === "layer") {
+        this.overrideFor(target.instanceId, target.layerId).opacity = last.value;
+      } else {
+        run.camera[target.property] = last.value;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- checkpoints
+
+  private instability(): string | undefined {
+    const run = this.run;
+    if (run.status !== "running") return `engine is ${run.status}`;
+    if (this.processing || run.queue.length > 0) return "events are pending";
+    if (run.timers.size > 0) return "timers are pending";
+    if (run.animations.size > 0) return "animations are pending";
+    for (const active of run.enabled.values()) {
+      if (active.deadlineMs !== undefined) return `interaction "${active.interactionId}" has a pending deadline`;
+    }
+    for (const playback of run.playback.values()) if (playback.channel === "voice") return "voice playback is pending";
+    return undefined;
+  }
+
+  private buildCheckpoint(): CheckpointResult {
+    const reason = this.instability();
+    if (reason) return { ok: false, reason: `unstable: ${reason}` };
+    const run = this.run;
+    return {
+      ok: true,
+      checkpoint: {
+        sceneId: run.sceneId ?? "",
+        variables: { ...run.variables },
+        instances: clone(run.instances),
+        camera: { ...run.camera },
+        layerOverrides: clone(run.layerOverrides),
+        consumedRuleIds: [...run.consumedRules],
+        enabledInteractionIds: [...run.enabled.keys()],
+        history: clone(run.history),
+        activePlayMs: this.activeMs(),
+      },
+    };
+  }
+
+  /** Commits a checkpoint.save requested during the last processing transaction. */
+  private confirmCheckpoint(): void {
+    const run = this.run;
+    if (!run.pendingCheckpoint) return;
+    run.pendingCheckpoint = false;
+    if (run.status !== "running") return;
+    const result = this.buildCheckpoint();
+    if (result.ok) {
+      this.lastCheckpoint = result.checkpoint;
+      this.emit({ type: "checkpoint.created", checkpoint: clone(result.checkpoint) });
+    } else {
+      this.diag("warning", "checkpoint.unstable", `checkpoint.save skipped, ${result.reason}.`);
+    }
+    this.revision += 1;
+  }
+
+  private checkpointProblems(checkpoint: Checkpoint): string[] {
+    const problems: string[] = [];
+    const scene = this.scenes.get(checkpoint.sceneId);
+    if (!scene) return [`Scene "${checkpoint.sceneId}" does not exist.`];
+    for (const [id, type] of this.variableTypes) {
+      const value = checkpoint.variables[id];
+      if (value === undefined) problems.push(`Variable "${id}" is missing.`);
+      else if (typeof value !== type) problems.push(`Variable "${id}" must be ${type}.`);
+    }
+    for (const id of Object.keys(checkpoint.variables)) {
+      if (!this.variableTypes.has(id)) problems.push(`Unknown variable "${id}".`);
+    }
+    const panelIds = new Set(this.project.panels.map(({ id }) => id));
+    for (const instance of checkpoint.instances) {
+      if (!panelIds.has(instance.panelId)) problems.push(`Instance "${instance.id}" uses unknown panel.`);
+    }
+    const instanceIds = new Set(checkpoint.instances.map(({ id }) => id));
+    for (const override of checkpoint.layerOverrides) {
+      if (!instanceIds.has(override.instanceId)) problems.push(`Layer override targets unknown instance "${override.instanceId}".`);
+    }
+    const interactionIds = new Set(scene.interactions.map(({ id }) => id));
+    for (const id of checkpoint.enabledInteractionIds) {
+      if (!interactionIds.has(id)) problems.push(`Interaction "${id}" is not in scene "${scene.id}".`);
+    }
+    const ruleIds = new Set(scene.rules.map(({ id }) => id));
+    for (const id of checkpoint.consumedRuleIds) {
+      if (!ruleIds.has(id)) problems.push(`Rule "${id}" is not in scene "${scene.id}".`);
+    }
+    return problems;
+  }
+
+  private applyCheckpoint(checkpoint: Checkpoint): void {
+    this.releaseAll();
+    const old = this.run;
+    const run = this.freshRun();
+    this.run = run;
+    run.runId = old.runId;
+    run.generation = old.generation + 1;
+    run.seq = old.seq;
+    run.status = "running";
+    run.sceneId = checkpoint.sceneId;
+    run.accumulatedMs = checkpoint.activePlayMs;
+    run.resumedAt = this.clock.now();
+    run.variables = { ...checkpoint.variables };
+    run.instances = clone(checkpoint.instances);
+    run.camera = { ...checkpoint.camera };
+    run.layerOverrides = clone(checkpoint.layerOverrides);
+    run.consumedRules = new Set(checkpoint.consumedRuleIds);
+    run.history = clone(checkpoint.history);
+    const scene = this.scenes.get(checkpoint.sceneId);
+    for (const id of checkpoint.enabledInteractionIds) {
+      const interaction = scene?.interactions.find((i) => i.id === id);
+      if (interaction) this.activate(interaction);
+    }
+    this.lastCheckpoint = clone(checkpoint);
+    this.emit({ type: "scene.restored", sceneId: checkpoint.sceneId, generation: run.generation });
+    this.revision += 1;
+    this.pump();
+  }
+
+  // ---------------------------------------------------------------- snapshot
+
+  private buildSnapshot(): EngineSnapshot {
+    const run = this.run;
+    return {
+      runId: run.runId,
+      status: run.status,
+      sceneId: run.sceneId,
+      sceneGeneration: run.generation,
+      paused: run.paused,
+      activePlayMs: this.activeMs(),
+      variables: { ...run.variables },
+      instances: clone(run.instances),
+      camera: { ...run.camera },
+      layerOverrides: clone(run.layerOverrides),
+      enabledInteractions: [...run.enabled.values()].map((a) => ({ ...a })),
+      consumedInteractionIds: [...run.consumedInteractions],
+      consumedRuleIds: [...run.consumedRules],
+      history: clone(run.history),
+      pendingTimers: [...run.timers].map(([timerId, t]) => ({ timerId, deadlineMs: t.deadlineMs })),
+      activeAnimations: [...run.animations].map(([clipId, a]) => ({ clipId, token: a.token })),
+      activePlayback: [...run.playback].map(([playbackId, p]) => ({ playbackId, ...p })),
+      diagnostics: clone(run.diagnostics),
+      stable: this.instability() === undefined,
+    };
+  }
+}

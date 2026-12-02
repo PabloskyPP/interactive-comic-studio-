@@ -1,0 +1,158 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "runtime-demo",
+    "contentVersion": "1.0.0",
+    "title": "Prueba de ejecución",
+    "stage": { "width": 1920, "height": 1080 },
+    "entrySceneId": "opening",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": ["project.json"],
+      "panels": ["project.json"],
+      "scenes": ["project.json"],
+      "animations": ["project.json"]
+    }
+  },
+  "assets": [
+    { "id": "background", "kind": "image", "path": "assets/background.svg", "mime": "image/svg+xml" }
+  ],
+  "variables": [
+    { "id": "name", "type": "string", "initial": "" },
+    { "id": "fast", "type": "boolean", "initial": false },
+    { "id": "visits", "type": "number", "initial": 0 },
+    { "id": "ending", "type": "string", "initial": "" }
+  ],
+  "chapters": [
+    { "id": "chapter-one", "title": "Una decisión", "sceneIds": ["opening", "ending-a", "ending-b"] }
+  ],
+  "panels": [
+    {
+      "id": "main-panel",
+      "width": 1920,
+      "height": 1080,
+      "layers": [
+        {
+          "id": "background-layer",
+          "assetId": "background",
+          "rect": { "x": 0, "y": 0, "width": 1920, "height": 1080 },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "greeting",
+          "rect": { "x": 500, "y": 180, "width": 920, "height": 180 },
+          "text": "¿Cómo te llamas, {{name}}?"
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "opening",
+      "instances": [
+        {
+          "id": "main-instance",
+          "panelId": "main-panel",
+          "transform": { "x": 0, "y": 0, "width": 1920, "height": 1080, "rotation": 0, "opacity": 1, "zIndex": 0, "visible": true }
+        }
+      ],
+      "camera": { "x": 960, "y": 540, "zoom": 1, "rotation": 0 },
+      "interactions": [
+        { "id": "name-entry", "type": "text", "prompt": "¿Cómo te llamas?", "maxLength": 12, "initiallyEnabled": true },
+        { "id": "reaction-key", "type": "key", "code": "Space", "label": "Pulsa Espacio", "initiallyEnabled": false, "timeoutMs": 3000 },
+        {
+          "id": "route-choice",
+          "type": "choice",
+          "prompt": "¿Qué camino eliges?",
+          "options": [
+            { "id": "path-a", "label": "Camino A" },
+            { "id": "path-b", "label": "Camino B" }
+          ],
+          "initiallyEnabled": false
+        }
+      ],
+      "rules": [
+        {
+          "id": "count-visit",
+          "trigger": { "type": "scene.enter" },
+          "once": true,
+          "actions": [{ "type": "variable.add", "variableId": "visits", "amount": 1 }]
+        },
+        {
+          "id": "save-name",
+          "trigger": { "type": "interaction.result", "interactionId": "name-entry" },
+          "actions": [
+            { "type": "variable.set", "variableId": "name", "value": { "kind": "eventField", "field": "value" } },
+            { "type": "interaction.enable", "interactionId": "reaction-key" }
+          ]
+        },
+        {
+          "id": "evaluate-reaction",
+          "trigger": { "type": "interaction.result", "interactionId": "reaction-key" },
+          "when": {
+            "op": "all",
+            "items": [
+              { "op": "eq", "left": { "kind": "eventField", "field": "outcome" }, "right": { "kind": "literal", "value": "success" } },
+              { "op": "lt", "left": { "kind": "eventField", "field": "reactionMs" }, "right": { "kind": "literal", "value": 1000 } }
+            ]
+          },
+          "actions": [
+            { "type": "variable.set", "variableId": "fast", "value": { "kind": "literal", "value": true } },
+            { "type": "interaction.enable", "interactionId": "route-choice" },
+            { "type": "checkpoint.save" }
+          ],
+          "otherwise": [
+            { "type": "variable.set", "variableId": "fast", "value": { "kind": "literal", "value": false } },
+            { "type": "interaction.enable", "interactionId": "route-choice" },
+            { "type": "checkpoint.save" }
+          ]
+        },
+        {
+          "id": "choose-route",
+          "trigger": { "type": "interaction.result", "interactionId": "route-choice" },
+          "when": { "op": "eq", "left": { "kind": "eventField", "field": "value" }, "right": { "kind": "literal", "value": "path-a" } },
+          "actions": [{ "type": "scene.goto", "sceneId": "ending-a" }],
+          "otherwise": [{ "type": "scene.goto", "sceneId": "ending-b" }]
+        }
+      ]
+    },
+    {
+      "id": "ending-a",
+      "instances": [],
+      "camera": { "x": 960, "y": 540, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "finish-a",
+          "trigger": { "type": "scene.enter" },
+          "actions": [
+            { "type": "variable.set", "variableId": "ending", "value": { "kind": "literal", "value": "a" } },
+            { "type": "story.end" }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-b",
+      "instances": [],
+      "camera": { "x": 960, "y": 540, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "finish-b",
+          "trigger": { "type": "scene.enter" },
+          "actions": [
+            { "type": "variable.set", "variableId": "ending", "value": { "kind": "literal", "value": "b" } },
+            { "type": "story.end" }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}
