@@ -2,6 +2,7 @@ export * from "./types.js";
 export * from "./geometry/matrices.js";
 export * from "./geometry/viewport.js";
 export * from "./geometry/coordinates.js";
+export * from "./geometry/stage-geometry.js";
 export * from "./assets/asset-resolver.js";
 export * from "./text/interpolate.js";
 export * from "./stable-order.js";

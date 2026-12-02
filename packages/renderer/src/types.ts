@@ -1,6 +1,7 @@
 import type { Asset, Project } from "@ics/schema";
 import type { EngineSnapshot, NarrativeEngine } from "@ics/runtime";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import type { StageGeometry } from "./geometry/stage-geometry.js";
 
 export type AssetResolver = (asset: Asset) => string | undefined;
 
@@ -17,6 +18,11 @@ export type ComicStageProps = {
   snapshot: EngineSnapshot;
   resolveAsset: AssetResolver;
   options?: RendererOptions;
+  /**
+   * Optional overlay rendered inside the stage container (after the drawing). A function receives
+   * the exact `StageGeometry` used to draw, for overlays that must share it (interactions).
+   */
+  children?: ReactNode | ((geometry: StageGeometry) => ReactNode);
 };
 
 export type RuntimeComicStageProps = Omit<ComicStageProps, "snapshot"> & {

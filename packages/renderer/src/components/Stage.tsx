@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EngineSnapshot } from "@ics/runtime";
-import type { PanelDefinition, PanelInstance, Project } from "@ics/schema";
+import type { PanelDefinition, Project } from "@ics/schema";
 import type { AssetResolver, ComicStageProps, VirtualViewport } from "../types.js";
+import { computeStageGeometry } from "../geometry/stage-geometry.js";
 import { cameraMatrix, toCssMatrix } from "../geometry/matrices.js";
-import { containViewport } from "../geometry/viewport.js";
 import { PanelRenderer } from "./PanelRenderer.js";
-import { stableZOrder } from "../stable-order.js";
+import { stableInstanceOrder } from "../stable-order.js";
 
 function useElementSize(element: HTMLDivElement | null): { width: number; height: number } {
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -33,17 +33,19 @@ function useElementSize(element: HTMLDivElement | null): { width: number; height
   return size;
 }
 
-export function ComicStage({ project, snapshot, resolveAsset, options = {} }: ComicStageProps) {
+export function ComicStage({ project, snapshot, resolveAsset, options = {}, children }: ComicStageProps) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const size = useElementSize(container);
   const { width: stageWidth, height: stageHeight } = project.manifest.stage;
-  const viewport: VirtualViewport = containViewport(
-    size.width,
-    size.height,
-    stageWidth,
-    stageHeight,
-    options.margin ?? 0,
-  );
+  const geometry = computeStageGeometry({
+    container: size,
+    stage: project.manifest.stage,
+    camera: snapshot.camera,
+    instances: snapshot.instances,
+    panels: project.panels,
+    margin: options.margin ?? 0,
+  });
+  const { viewport } = geometry;
   const scene = project.scenes.find((candidate) => candidate.id === snapshot.sceneId);
   const panels = useMemo(
     () => new Map(project.panels.map((panel) => [panel.id, panel])),
@@ -54,10 +56,7 @@ export function ComicStage({ project, snapshot, resolveAsset, options = {} }: Co
     [project.assets],
   );
   const instances = useMemo(
-    () => stableZOrder(snapshot.instances.map((instance) => ({
-      item: instance,
-      zIndex: instance.transform.zIndex,
-    }))).map(({ item }) => item),
+    () => stableInstanceOrder(snapshot.instances),
     [snapshot.instances],
   );
   const showDiagnostics = options.showDiagnostics ?? true;
@@ -153,6 +152,7 @@ export function ComicStage({ project, snapshot, resolveAsset, options = {} }: Co
           </div>
         </div>
       ) : null}
+      {typeof children === "function" ? children(geometry) : children}
     </div>
   );
 }
