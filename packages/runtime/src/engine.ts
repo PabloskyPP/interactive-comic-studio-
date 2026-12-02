@@ -36,6 +36,8 @@ export type EngineOptions = {
   clock?: Clock;
   /** Maximum scene.goto transitions executed within one processing chain. Default 32. */
   maxAutoTransitions?: number;
+  /** Maximum timers/timeouts fired within one advance of time. Default 1000. */
+  maxTimerFirings?: number;
 };
 
 export class ProjectValidationError extends Error {
@@ -55,6 +57,12 @@ type QueuedEvent = { generation: number } & (
 );
 
 type EventBody = QueuedEvent extends infer E ? (E extends unknown ? Omit<E, "generation"> : never) : never;
+
+type AnimationTarget = AnimationClip["tracks"][number]["target"];
+
+type Completion =
+  | { kind: "animation"; clipId: string; token: number }
+  | { kind: "audio"; playbackId: string; token: number };
 
 type Playback = { token: number; scope: "scene" | "story"; channel: string };
 
@@ -76,7 +84,9 @@ type Run = {
   consumedRules: Set<string>;
   history: HistoryEntry[];
   timers: Map<string, { deadlineMs: number; seq: number }>;
-  animations: Map<string, { token: number; tracks: Set<string> }>;
+  animations: Map<string, { token: number; tracks: Map<string, AnimationTarget> }>;
+  /** Valid completions received while paused, in arrival order. */
+  deferred: Completion[];
   playback: Map<string, Playback>;
   diagnostics: RuntimeDiagnostic[];
   queue: QueuedEvent[];
@@ -97,7 +107,7 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-const targetKey = (target: AnimationClip["tracks"][number]["target"]): string =>
+const targetKey = (target: AnimationTarget): string =>
   target.kind === "panel"
     ? `panel:${target.instanceId}:${target.property}`
     : target.kind === "layer"
@@ -146,12 +156,16 @@ export class NarrativeEngine {
   private readonly commandListeners = new Set<(command: RuntimeCommand) => void>();
   private processing = false;
   private busy = false;
+  /** Public calls made from listeners; replayed in order by the pump loop. */
+  private inbox: (() => void)[] = [];
+  private readonly maxTimerFirings: number;
 
   /** Prefer {@link createEngine}; the project must already be validated. */
   constructor(project: Project, options: EngineOptions = {}) {
     this.project = deepFreeze(clone(project));
     this.clock = options.clock ?? monotonicClock;
     this.maxAutoTransitions = options.maxAutoTransitions ?? 32;
+    this.maxTimerFirings = options.maxTimerFirings ?? 1000;
     this.scenes = new Map(this.project.scenes.map((scene) => [scene.id, scene]));
     this.clips = new Map(this.project.animations.map((clip) => [clip.id, clip]));
     this.variableTypes = new Map(this.project.variables.map((v) => [v.id, v.type]));
@@ -162,6 +176,8 @@ export class NarrativeEngine {
 
   /** Starts a brand-new, independent run at the entry scene. */
   start(): EngineSnapshot {
+    if (this.busy) throw new Error("start() cannot be called from a listener.");
+    this.leavePause();
     this.releaseAll();
     this.run = this.freshRun();
     this.lastCheckpoint = undefined;
@@ -196,16 +212,26 @@ export class NarrativeEngine {
     return () => this.commandListeners.delete(listener);
   }
 
-  /** Submits the result of a user interaction (click, key, text, choice). */
+  /**
+   * Submits the result of a user interaction (click, key, text, choice).
+   * Adapters MUST provide `sceneGeneration` and `activationToken` (taken from the snapshot) and,
+   * for keyboard input, the physical `code`. Calls made from a listener are queued, not run inline.
+   */
   submitInteraction(input: SubmitInput): SendResult {
+    if (this.busy) return this.defer(() => void this.submitNow(input));
+    return this.submitNow(input);
+  }
+
+  private submitNow(input: SubmitInput): SendResult {
+    if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
+    if (this.run.paused) return { status: "ignored", reason: "paused" };
+    // Due timers may change the scene, so every guard is evaluated after they are resolved.
+    this.advanceTime();
     const run = this.run;
     if (run.status !== "running") return { status: "ignored", reason: "not-running" };
-    if (run.paused) return { status: "ignored", reason: "paused" };
     if (input.sceneGeneration !== undefined && input.sceneGeneration !== run.generation) {
       return { status: "ignored", reason: "stale-scene" };
     }
-    this.advanceTime();
-    if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
     const scene = this.scenes.get(run.sceneId ?? "");
     const interaction = scene?.interactions.find(({ id }) => id === input.interactionId);
     if (!interaction) return { status: "ignored", reason: "not-in-active-scene" };
@@ -242,8 +268,19 @@ export class NarrativeEngine {
     return { status: "accepted" };
   }
 
-  /** Sends an explicit advance or an externally produced completion event. */
+  /**
+   * Sends an explicit advance or an externally produced completion event. Order of effects: due
+   * timers first, then the event (whose guards are checked afterwards). While paused, valid
+   * completions are deferred and processed on resume; `advance` is ignored.
+   */
   send(event: ExternalEvent): SendResult {
+    if (this.busy) return this.defer(() => void this.sendNow(event));
+    return this.sendNow(event);
+  }
+
+  private sendNow(event: ExternalEvent): SendResult {
+    if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
+    this.advanceTime();
     const run = this.run;
     if (run.status !== "running") return { status: "ignored", reason: "not-running" };
     if (event.type === "advance") {
@@ -252,50 +289,115 @@ export class NarrativeEngine {
         return { status: "ignored", reason: "stale-scene" };
       }
       this.enqueue({ kind: "advance" });
-    } else if (event.type === "animation.finished") {
-      const active = run.animations.get(event.clipId);
-      if (!active || active.token !== event.token) return { status: "ignored", reason: "unknown-animation" };
-      run.animations.delete(event.clipId);
-      this.applyFinalValues(event.clipId);
-      this.enqueue({ kind: "animation.finished", clipId: event.clipId });
     } else {
-      const active = run.playback.get(event.playbackId);
-      if (!active || active.token !== event.token) return { status: "ignored", reason: "unknown-playback" };
-      run.playback.delete(event.playbackId);
-      this.enqueue({ kind: "audio.finished", playbackId: event.playbackId });
+      const completion: Completion =
+        event.type === "animation.finished"
+          ? { kind: "animation", clipId: event.clipId, token: event.token }
+          : { kind: "audio", playbackId: event.playbackId, token: event.token };
+      if (!this.completionValid(completion)) {
+        return { status: "ignored", reason: completion.kind === "animation" ? "unknown-animation" : "unknown-playback" };
+      }
+      if (run.paused) {
+        const same = (c: Completion): boolean =>
+          c.kind === completion.kind &&
+          c.token === completion.token &&
+          (c.kind === "animation" ? c.clipId : c.playbackId) ===
+            (completion.kind === "animation" ? completion.clipId : completion.playbackId);
+        if (run.deferred.some(same)) return { status: "ignored", reason: "duplicate-completion" };
+        run.deferred.push(completion);
+        return { status: "deferred", reason: "paused" };
+      }
+      this.applyCompletion(completion);
     }
     this.revision += 1;
     this.pump();
     return { status: "accepted" };
   }
 
+  private completionValid(completion: Completion): boolean {
+    const run = this.run;
+    return completion.kind === "animation"
+      ? run.animations.get(completion.clipId)?.token === completion.token
+      : run.playback.get(completion.playbackId)?.token === completion.token;
+  }
+
+  /** Consumes a validated completion and queues its event. */
+  private applyCompletion(completion: Completion): void {
+    const run = this.run;
+    if (completion.kind === "animation") {
+      this.applyFinalValues(completion.clipId);
+      run.animations.delete(completion.clipId);
+      this.enqueue({ kind: "animation.finished", clipId: completion.clipId });
+    } else {
+      run.playback.delete(completion.playbackId);
+      this.enqueue({ kind: "audio.finished", playbackId: completion.playbackId });
+    }
+  }
+
   /** Resolves due timers and key timeouts against the logical clock. Call from the host loop. */
   tick(): void {
+    if (this.busy) {
+      this.defer(() => this.tick());
+      return;
+    }
     this.advanceTime();
     this.pump();
   }
 
+  /** Freezes the logical clock and all narrative mutation; adapters receive `runtime.paused`. */
   pause(): void {
+    if (this.busy) {
+      this.defer(() => this.pause());
+      return;
+    }
     const run = this.run;
     if (run.status !== "running" || run.paused) return;
     this.advanceTime();
+    if (this.run.status !== "running") {
+      this.pump();
+      return;
+    }
     run.accumulatedMs = this.activeMs();
     run.paused = true;
+    this.emit({ type: "runtime.paused" });
     this.revision += 1;
     this.pump();
   }
 
+  /** Resumes the clock, then processes deferred completions in arrival order, re-validating tokens. */
   resume(): void {
+    if (this.busy) {
+      this.defer(() => this.resume());
+      return;
+    }
     const run = this.run;
     if (run.status !== "running" || !run.paused) return;
     run.resumedAt = this.clock.now();
     run.paused = false;
+    this.emit({ type: "runtime.resumed" });
+    const deferred = run.deferred.splice(0);
+    for (const completion of deferred) {
+      if (this.run !== run || run.status !== "running") break;
+      if (!this.completionValid(completion)) continue;
+      this.applyCompletion(completion);
+      this.drain();
+    }
     this.revision += 1;
     this.pump();
   }
 
+  private defer(op: () => void): SendResult {
+    this.inbox.push(op);
+    return { status: "deferred", reason: "reentrant" };
+  }
+
+  private leavePause(): void {
+    if (this.run.paused) this.emit({ type: "runtime.resumed" });
+  }
+
   /** Creates a checkpoint, or explains why the state is not stable. */
   createCheckpoint(): CheckpointResult {
+    if (this.busy) return { ok: false, reason: "unstable: called from a listener" };
     this.tick();
     return this.buildCheckpoint();
   }
@@ -319,6 +421,7 @@ export class NarrativeEngine {
 
   /** Restores a save without re-running scene.enter or any other effect. */
   restoreSaveGame(input: unknown): RestoreResult {
+    if (this.busy) return { ok: false, reason: "reentrant", details: ["restoreSaveGame() cannot be called from a listener."] };
     const parsed = SaveGameSchema.safeParse(input);
     if (!parsed.success) {
       return { ok: false, reason: "invalid-save", details: parsed.error.issues.map((i) => i.message) };
@@ -364,6 +467,7 @@ export class NarrativeEngine {
       history: [],
       timers: new Map(),
       animations: new Map(),
+      deferred: [],
       playback: new Map(),
       diagnostics: [],
       queue: [],
@@ -374,7 +478,7 @@ export class NarrativeEngine {
 
   private activeMs(): number {
     const run = this.run;
-    if (run.status === "idle" || run.paused) return run.accumulatedMs;
+    if (run.status !== "running" || run.paused) return run.accumulatedMs;
     return run.accumulatedMs + Math.max(0, this.clock.now() - run.resumedAt);
   }
 
@@ -395,7 +499,7 @@ export class NarrativeEngine {
   }
 
   private emit(command: RuntimeCommand): void {
-    this.commands.push(command);
+    this.commands.push(deepFreeze(command));
   }
 
   private enqueue(event: EventBody): void {
@@ -430,6 +534,7 @@ export class NarrativeEngine {
     run.timers.clear();
     for (const [clipId, { token }] of run.animations) this.emit({ type: "animation.cancel", clipId, token });
     run.animations.clear();
+    run.deferred.length = 0;
     for (const [playbackId, playback] of run.playback) {
       if (includeStory || playback.scope === "scene") {
         this.emit({ type: "audio.stop", playbackId, token: playback.token });
@@ -448,7 +553,14 @@ export class NarrativeEngine {
   private fault(code: string, message: string): void {
     this.diag("error", code, message);
     this.releaseAll();
-    this.run.status = "faulted";
+    this.finish("faulted");
+  }
+
+  /** Terminal states freeze the active clock. */
+  private finish(status: "ended" | "faulted"): void {
+    const run = this.run;
+    run.accumulatedMs = this.activeMs();
+    run.status = status;
   }
 
   // ---------------------------------------------------------------- interactions
@@ -490,6 +602,7 @@ export class NarrativeEngine {
    * A press exactly at the deadline is therefore still accepted.
    */
   private advanceTime(): void {
+    let firings = 0;
     for (;;) {
       const run = this.run;
       if (run.status !== "running" || run.paused) return;
@@ -516,6 +629,11 @@ export class NarrativeEngine {
       due.sort((a, b) => a.deadline - b.deadline || a.seq - b.seq);
       const first = due[0];
       if (!first) return;
+      firings += 1;
+      if (firings > this.maxTimerFirings) {
+        this.fault("timer.limit", `More than ${this.maxTimerFirings} timer firings in one advance of time.`);
+        return;
+      }
       first.fire();
       this.revision += 1;
       this.drain();
@@ -532,7 +650,7 @@ export class NarrativeEngine {
         this.drain();
         const commands = this.commands.splice(0);
         const changed = this.revision !== this.notifiedRevision;
-        if (commands.length === 0 && !changed && this.run.queue.length === 0) break;
+        if (commands.length === 0 && !changed && this.run.queue.length === 0 && this.inbox.length === 0) break;
         this.notifiedRevision = this.revision;
         if (changed) {
           const snapshot = this.getSnapshot();
@@ -541,6 +659,8 @@ export class NarrativeEngine {
         for (const command of commands) {
           for (const listener of [...this.commandListeners]) this.safely(() => listener(command));
         }
+        const op = this.inbox.shift();
+        if (op) op();
       }
     } finally {
       this.busy = false;
@@ -661,10 +781,12 @@ export class NarrativeEngine {
       case "animation.play": {
         const clip = this.clips.get(action.clipId);
         if (!clip) return false;
-        const keys = clip.tracks.map(({ target }) => targetKey(target));
-        this.cancelTracks(keys);
+        const tracks = new Map(clip.tracks.map(({ target }) => [targetKey(target), target] as const));
+        this.cancelTracks([...tracks.keys()]);
+        const previous = run.animations.get(clip.id);
+        if (previous) this.emit({ type: "animation.cancel", clipId: clip.id, token: previous.token });
         const token = this.nextSeq();
-        run.animations.set(clip.id, { token, tracks: new Set(keys) });
+        run.animations.set(clip.id, { token, tracks });
         this.emit({ type: "animation.play", clipId: clip.id, token, generation: run.generation });
         return false;
       }
@@ -718,7 +840,7 @@ export class NarrativeEngine {
         return true;
       case "story.end":
         this.releaseAll();
-        run.status = "ended";
+        this.finish("ended");
         this.emit({ type: "story.ended" });
         return true;
       case "checkpoint.save":
@@ -737,22 +859,38 @@ export class NarrativeEngine {
     return override;
   }
 
-  /** A direct write (or a newer clip) takes over a property; emptied clips are cancelled silently. */
+  /**
+   * A direct write (or a newer clip) takes over properties. A clip losing only some tracks gets an
+   * `animation.cancelTracks` command; a clip losing all of them is cancelled with `animation.cancel`.
+   */
   private cancelTracks(keys: string[]): void {
     for (const [clipId, animation] of this.run.animations) {
-      for (const key of keys) animation.tracks.delete(key);
-      if (animation.tracks.size === 0 && this.clips.get(clipId)?.tracks.length) {
+      const removed: AnimationTarget[] = [];
+      for (const key of keys) {
+        const target = animation.tracks.get(key);
+        if (target) {
+          animation.tracks.delete(key);
+          removed.push(target);
+        }
+      }
+      if (removed.length === 0) continue;
+      if (animation.tracks.size === 0) {
         this.run.animations.delete(clipId);
         this.emit({ type: "animation.cancel", clipId, token: animation.token });
+      } else {
+        this.emit({ type: "animation.cancelTracks", clipId, token: animation.token, targets: removed });
       }
     }
   }
 
+  /** Applies final values only to the tracks the playback still owns. */
   private applyFinalValues(clipId: string): void {
     const run = this.run;
     const clip = this.clips.get(clipId);
-    if (!clip) return;
+    const owned = run.animations.get(clipId);
+    if (!clip || !owned) return;
     for (const track of clip.tracks) {
+      if (!owned.tracks.has(targetKey(track.target))) continue;
       const last = track.keyframes.at(-1);
       if (!last) continue;
       const { target } = track;
@@ -773,6 +911,7 @@ export class NarrativeEngine {
     const run = this.run;
     if (run.status !== "running") return `engine is ${run.status}`;
     if (this.processing || run.queue.length > 0) return "events are pending";
+    if (run.deferred.length > 0) return "deferred completions are pending";
     if (run.timers.size > 0) return "timers are pending";
     if (run.animations.size > 0) return "animations are pending";
     for (const active of run.enabled.values()) {
@@ -830,26 +969,90 @@ export class NarrativeEngine {
     for (const id of Object.keys(checkpoint.variables)) {
       if (!this.variableTypes.has(id)) problems.push(`Unknown variable "${id}".`);
     }
-    const panelIds = new Set(this.project.panels.map(({ id }) => id));
+
+    // Instances must match the scene definition one to one (state may differ, identity may not).
+    const defined = new Map(scene.instances.map((instance) => [instance.id, instance]));
+    const seenInstances = new Set<string>();
     for (const instance of checkpoint.instances) {
-      if (!panelIds.has(instance.panelId)) problems.push(`Instance "${instance.id}" uses unknown panel.`);
+      if (seenInstances.has(instance.id)) {
+        problems.push(`Instance "${instance.id}" is duplicated.`);
+        continue;
+      }
+      seenInstances.add(instance.id);
+      const definition = defined.get(instance.id);
+      if (!definition) problems.push(`Instance "${instance.id}" is not in scene "${scene.id}".`);
+      else if (definition.panelId !== instance.panelId) {
+        problems.push(`Instance "${instance.id}" must use panel "${definition.panelId}", not "${instance.panelId}".`);
+      }
     }
-    const instanceIds = new Set(checkpoint.instances.map(({ id }) => id));
+    for (const id of defined.keys()) if (!seenInstances.has(id)) problems.push(`Instance "${id}" is missing.`);
+
+    const seenOverrides = new Set<string>();
     for (const override of checkpoint.layerOverrides) {
-      if (!instanceIds.has(override.instanceId)) problems.push(`Layer override targets unknown instance "${override.instanceId}".`);
+      const key = `${override.instanceId}\u0000${override.layerId}`;
+      if (seenOverrides.has(key)) problems.push(`Layer override "${override.instanceId}/${override.layerId}" is duplicated.`);
+      seenOverrides.add(key);
+      const definition = defined.get(override.instanceId);
+      if (!definition) {
+        problems.push(`Layer override targets unknown instance "${override.instanceId}".`);
+        continue;
+      }
+      const panel = this.project.panels.find(({ id }) => id === definition.panelId);
+      if (!panel?.layers.some(({ id }) => id === override.layerId)) {
+        problems.push(`Layer "${override.layerId}" does not exist in panel "${definition.panelId}".`);
+      }
     }
-    const interactionIds = new Set(scene.interactions.map(({ id }) => id));
+
+    const seenEnabled = new Set<string>();
     for (const id of checkpoint.enabledInteractionIds) {
-      if (!interactionIds.has(id)) problems.push(`Interaction "${id}" is not in scene "${scene.id}".`);
+      if (seenEnabled.has(id)) problems.push(`Interaction "${id}" is enabled twice.`);
+      seenEnabled.add(id);
+      const interaction = scene.interactions.find((i) => i.id === id);
+      if (!interaction) problems.push(`Interaction "${id}" is not in scene "${scene.id}".`);
+      else if (interaction.type === "key" && interaction.timeoutMs !== undefined) {
+        problems.push(`Timed interaction "${id}" cannot be enabled in a stable checkpoint.`);
+      }
     }
-    const ruleIds = new Set(scene.rules.map(({ id }) => id));
+
+    const seenRules = new Set<string>();
     for (const id of checkpoint.consumedRuleIds) {
-      if (!ruleIds.has(id)) problems.push(`Rule "${id}" is not in scene "${scene.id}".`);
+      if (seenRules.has(id)) problems.push(`Rule "${id}" is consumed twice.`);
+      seenRules.add(id);
+      const rule = scene.rules.find((r) => r.id === id);
+      if (!rule) problems.push(`Rule "${id}" is not in scene "${scene.id}".`);
+      else if (!rule.once) problems.push(`Rule "${id}" is not a once rule and cannot be consumed.`);
     }
+
+    checkpoint.history.forEach((entry, index) => {
+      const label = `History entry ${index} ("${entry.sceneId}/${entry.interactionId}")`;
+      const interaction = this.scenes.get(entry.sceneId)?.interactions.find(({ id }) => id === entry.interactionId);
+      if (!this.scenes.has(entry.sceneId)) return void problems.push(`${label} refers to an unknown scene.`);
+      if (!interaction) return void problems.push(`${label} refers to an unknown interaction.`);
+      if (entry.outcome === "timeout") {
+        if (interaction.type !== "key" || interaction.timeoutMs === undefined) problems.push(`${label} cannot time out.`);
+        if (entry.value !== undefined || entry.reactionMs !== undefined) problems.push(`${label} carries data on a timeout.`);
+        return;
+      }
+      switch (interaction.type) {
+        case "text":
+          if (typeof entry.value !== "string" || [...entry.value].length > interaction.maxLength) {
+            problems.push(`${label} needs a text value within the limit.`);
+          }
+          break;
+        case "choice":
+          if (typeof entry.value !== "string" || !interaction.options.some(({ id }) => id === entry.value)) {
+            problems.push(`${label} needs a valid option.`);
+          }
+          break;
+        default:
+          if (entry.value !== undefined) problems.push(`${label} must not carry a value.`);
+      }
+    });
     return problems;
   }
 
   private applyCheckpoint(checkpoint: Checkpoint): void {
+    this.leavePause();
     this.releaseAll();
     const old = this.run;
     const run = this.freshRun();
