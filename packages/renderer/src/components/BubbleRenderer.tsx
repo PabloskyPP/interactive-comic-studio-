@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import type { Asset, Bubble } from "@ics/schema";
 import type { AssetResolver } from "../types.js";
+import { acquireFont } from "../fonts/font-registry.js";
+import { resolveSafeAssetUrl } from "../assets/safe-url.js";
+import { bubbleTypography } from "../text/typography.js";
 import { interpolateText } from "../text/interpolate.js";
 
 type Props = {
@@ -11,40 +14,15 @@ type Props = {
   showDiagnostics: boolean;
 };
 
-function useFont(fontUrl: string | undefined, bubbleId: string): string | undefined {
+function useFont(asset: Asset | undefined, fontUrl: string | undefined): string | undefined {
   const [family, setFamily] = useState<string>();
+  const assetId = asset?.id;
 
   useEffect(() => {
-    if (!fontUrl || typeof FontFace === "undefined" || !document.fonts) {
-      setFamily(undefined);
-      return;
-    }
-    let active = true;
-    const safeId = Array.from(bubbleId, (character) => character.codePointAt(0)!.toString(16)).join("-");
-    const fontFamily = `ics-font-${safeId}`;
-    let face: FontFace;
-    try {
-      face = new FontFace(fontFamily, `url(${JSON.stringify(fontUrl)})`);
-    } catch {
-      setFamily(undefined);
-      return;
-    }
-    void face
-      .load()
-      .then((loaded) => {
-        if (active) {
-          document.fonts.add(loaded);
-          setFamily(fontFamily);
-        }
-      })
-      .catch(() => {
-        if (active) setFamily(undefined);
-      });
-    return () => {
-      active = false;
-      document.fonts.delete(face);
-    };
-  }, [fontUrl, bubbleId]);
+    setFamily(undefined);
+    if (!assetId || !fontUrl) return;
+    return acquireFont(JSON.stringify([assetId, fontUrl]), fontUrl, setFamily);
+  }, [assetId, fontUrl]);
 
   return family;
 }
@@ -62,17 +40,11 @@ export function BubbleRenderer({
     ? assets.get(bubble.backgroundAssetId)
     : undefined;
   const font = bubble.fontAssetId ? assets.get(bubble.fontAssetId) : undefined;
-  let backgroundUrl: string | undefined;
-  let fontUrl: string | undefined;
-  try {
-    if (background?.kind === "image") backgroundUrl = resolveAsset(background);
-    if (font?.kind === "font") fontUrl = resolveAsset(font);
-  } catch {
-    backgroundUrl = undefined;
-    fontUrl = undefined;
-  }
+  const backgroundUrl = background?.kind === "image" ? resolveSafeAssetUrl(resolveAsset, background) : undefined;
+  const fontUrl = font?.kind === "font" ? resolveSafeAssetUrl(resolveAsset, font) : undefined;
+  const typography = bubbleTypography(bubble.rect.width, bubble.rect.height);
   const backgroundFailed = !!backgroundUrl && failedBackgroundUrl === backgroundUrl;
-  const fontFamily = useFont(fontUrl, bubble.id);
+  const fontFamily = useFont(font, fontUrl);
 
   return (
     <div
@@ -89,9 +61,12 @@ export function BubbleRenderer({
         overflow: "hidden",
         overflowWrap: "anywhere",
         whiteSpace: "pre-wrap",
-        fontFamily: fontFamily ?? "Arial, Helvetica, sans-serif",
+        fontFamily: fontFamily ? `"${fontFamily}", Arial, Helvetica, sans-serif` : "Arial, Helvetica, sans-serif",
         color: "#171717",
-        padding: 12,
+        padding: typography.padding,
+        fontSize: typography.fontSize,
+        lineHeight: typography.lineHeight,
+        wordBreak: "break-word",
       }}
     >
       {backgroundUrl && !backgroundFailed ? (
@@ -115,7 +90,7 @@ export function BubbleRenderer({
           }}
         />
       ) : null}
-      <span style={{ position: "relative", zIndex: 1 }}>{result.text}</span>
+      <span data-bubble-text="true" style={{ position: "relative", zIndex: 1, display: "block" }}>{result.text}</span>
       {showDiagnostics && result.missingVariables.length > 0 ? (
         <span
           aria-label="Hay variables de texto desconocidas"

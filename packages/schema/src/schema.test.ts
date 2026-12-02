@@ -115,3 +115,28 @@ describe("validateProject", () => {
     expect(codes(project)).toContain("structure.depth-limit");
   });
 });
+
+describe("scalar text variables in bubbles", () => {
+  const withText = (text: string, variables: Project["variables"]) => {
+    const project = clone(demo);
+    project.variables.push(...variables);
+    project.panels[0]!.bubbles[0] = { ...project.panels[0]!.bubbles[0]!, id: "scalar-bubble", text } as never;
+    return project;
+  };
+  const scalars: Project["variables"] = [
+    { id: "vstr", type: "string", initial: "" },
+    { id: "vnum", type: "number", initial: 0 },
+    { id: "vbool", type: "boolean", initial: false },
+  ];
+
+  it("accepts string, number and boolean variables in markers, including zero, false and empty strings", () => {
+    const result = validateProject(withText("{{vstr}} {{vnum}} {{vbool}}", scalars));
+    expect(result.diagnostics.filter(({ severity }) => severity === "error")).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it("still rejects references to missing variables", () => {
+    expect(codes(withText("{{vnum}} {{ghost}}", scalars))).toContain("reference.text-variable");
+    expect(codes(withText("{{vnum}}", scalars))).not.toContain("type.text-variable");
+  });
+});
