@@ -1141,3 +1141,67 @@ describe("ICS-002B.7 immutability of commands", () => {
     for (const command of commands) expect(Object.isFrozen(command)).toBe(true);
   });
 });
+
+describe("ICS-002B review 2", () => {
+  const timerSwap = () => {
+    const h = boot(
+      project([
+        scene("a", { interactions: [keyInteraction("k")], rules: [onEnter("go", [{ type: "timer.start", timerId: "t", durationMs: 100 }]), { id: "t", trigger: { type: "timer.elapsed", timerId: "t" }, actions: [goto("b")] }] }),
+        scene("b"),
+      ]),
+    );
+    const seen: string[] = [];
+    h.engine.subscribe((s) => seen.push(String(s.sceneId)));
+    h.commands.length = 0;
+    return { ...h, seen, generation: h.engine.getSnapshot().sceneGeneration };
+  };
+
+  it("notifies subscribers of timer effects when submitInteraction is rejected", () => {
+    const { engine, clock, seen, commands, generation } = timerSwap();
+    clock.advance(100);
+    expect(engine.submitInteraction({ interactionId: "k", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(seen).toEqual(["b"]);
+    expect(commands.map((c) => c.type)).toEqual(["scene.entered"]);
+  });
+
+  it("notifies subscribers of timer effects when send is rejected", () => {
+    const { engine, clock, seen, commands, generation } = timerSwap();
+    clock.advance(100);
+    expect(engine.send({ type: "advance", sceneGeneration: generation })).toEqual({ status: "ignored", reason: "stale-scene" });
+    expect(seen).toEqual(["b"]);
+    expect(commands.map((c) => c.type)).toEqual(["scene.entered"]);
+  });
+
+  it("runs tick, pause and resume requested from listeners exactly once, in order", () => {
+    const { engine, commands, clock } = boot(demo);
+    const order: string[] = [];
+    let step = 0;
+    engine.subscribe(() => {
+      if (step === 0) {
+        step = 1;
+        engine.pause();
+        engine.tick();
+        engine.resume();
+      }
+    });
+    engine.onCommand((c) => {
+      if (c.type === "runtime.paused" || c.type === "runtime.resumed") order.push(c.type);
+    });
+    clock.advance(10);
+    engine.submitInteraction({ interactionId: "name-entry", value: "Ana" });
+    expect(order).toEqual(["runtime.paused", "runtime.resumed"]);
+    expect(engine.getSnapshot().paused).toBe(false);
+    expect(commands.filter((c) => c.type === "runtime.paused")).toHaveLength(1);
+  });
+
+  it("runs pause and resume requested from command listeners", () => {
+    const { engine, commands } = boot(demo);
+    engine.onCommand((c) => {
+      if (c.type === "runtime.paused") engine.resume();
+    });
+    engine.subscribe(() => undefined);
+    engine.pause();
+    expect(engine.getSnapshot().paused).toBe(false);
+    expect(commands.filter((c) => c.type === "runtime.resumed")).toHaveLength(1);
+  });
+});

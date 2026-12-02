@@ -222,7 +222,16 @@ export class NarrativeEngine {
     return this.submitNow(input);
   }
 
+  /** Runs the submission and always flushes what advanceTime() changed, even when the input is rejected. */
   private submitNow(input: SubmitInput): SendResult {
+    try {
+      return this.submitInner(input);
+    } finally {
+      this.pump();
+    }
+  }
+
+  private submitInner(input: SubmitInput): SendResult {
     if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
     if (this.run.paused) return { status: "ignored", reason: "paused" };
     // Due timers may change the scene, so every guard is evaluated after they are resolved.
@@ -279,6 +288,14 @@ export class NarrativeEngine {
   }
 
   private sendNow(event: ExternalEvent): SendResult {
+    try {
+      return this.sendInner(event);
+    } finally {
+      this.pump();
+    }
+  }
+
+  private sendInner(event: ExternalEvent): SendResult {
     if (this.run.status !== "running") return { status: "ignored", reason: "not-running" };
     this.advanceTime();
     const run = this.run;
@@ -337,9 +354,13 @@ export class NarrativeEngine {
   /** Resolves due timers and key timeouts against the logical clock. Call from the host loop. */
   tick(): void {
     if (this.busy) {
-      this.defer(() => this.tick());
+      this.defer(() => this.tickNow());
       return;
     }
+    this.tickNow();
+  }
+
+  private tickNow(): void {
     this.advanceTime();
     this.pump();
   }
@@ -347,9 +368,13 @@ export class NarrativeEngine {
   /** Freezes the logical clock and all narrative mutation; adapters receive `runtime.paused`. */
   pause(): void {
     if (this.busy) {
-      this.defer(() => this.pause());
+      this.defer(() => this.pauseNow());
       return;
     }
+    this.pauseNow();
+  }
+
+  private pauseNow(): void {
     const run = this.run;
     if (run.status !== "running" || run.paused) return;
     this.advanceTime();
@@ -367,9 +392,13 @@ export class NarrativeEngine {
   /** Resumes the clock, then processes deferred completions in arrival order, re-validating tokens. */
   resume(): void {
     if (this.busy) {
-      this.defer(() => this.resume());
+      this.defer(() => this.resumeNow());
       return;
     }
+    this.resumeNow();
+  }
+
+  private resumeNow(): void {
     const run = this.run;
     if (run.status !== "running" || !run.paused) return;
     run.resumedAt = this.clock.now();
