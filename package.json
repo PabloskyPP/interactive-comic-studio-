@@ -9,6 +9,8 @@
     "build:renderer": "corepack pnpm --filter renderer-demo build",
     "dev:interactions": "corepack pnpm --filter interactions-demo dev",
     "build:interactions": "corepack pnpm --filter interactions-demo build",
+    "dev:animation": "corepack pnpm --filter animation-demo dev",
+    "build:animation": "corepack pnpm --filter animation-demo build",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

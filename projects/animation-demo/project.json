@@ -1,0 +1,852 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "animation-demo",
+    "contentVersion": "1.0.0",
+    "title": "Demo de animaciones",
+    "stage": {
+      "width": 1280,
+      "height": 720
+    },
+    "entrySceneId": "move",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": [
+        "project.json"
+      ],
+      "panels": [
+        "project.json"
+      ],
+      "scenes": [
+        "project.json"
+      ],
+      "animations": [
+        "project.json"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "background",
+      "kind": "image",
+      "path": "assets/background.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card",
+      "kind": "image",
+      "path": "assets/card.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "glow",
+      "kind": "image",
+      "path": "assets/glow.svg",
+      "mime": "image/svg+xml"
+    }
+  ],
+  "variables": [
+    {
+      "id": "lastHit",
+      "type": "string",
+      "initial": ""
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-one",
+      "title": "Animaciones",
+      "sceneIds": [
+        "move",
+        "fade",
+        "scale",
+        "camera",
+        "overlap",
+        "hotspot"
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "bg-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": []
+    },
+    {
+      "id": "card-panel",
+      "width": 200,
+      "height": 200,
+      "layers": [
+        {
+          "id": "face",
+          "assetId": "card",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        },
+        {
+          "id": "glow",
+          "assetId": "glow",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 1
+        }
+      ],
+      "bubbles": []
+    }
+  ],
+  "scenes": [
+    {
+      "id": "move",
+      "instances": [
+        {
+          "id": "move-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "move-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 100,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "move-card"
+            }
+          ]
+        },
+        {
+          "id": "next",
+          "trigger": {
+            "type": "advance"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "fade"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fade",
+      "instances": [
+        {
+          "id": "fade-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "fade-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 100,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "fade-card"
+            }
+          ]
+        },
+        {
+          "id": "next",
+          "trigger": {
+            "type": "advance"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "scale"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scale",
+      "instances": [
+        {
+          "id": "scale-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "scale-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 540,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "scale-card"
+            }
+          ]
+        },
+        {
+          "id": "next",
+          "trigger": {
+            "type": "advance"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "camera"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "camera",
+      "instances": [
+        {
+          "id": "camera-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "camera-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 540,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "camera-move"
+            }
+          ]
+        },
+        {
+          "id": "next",
+          "trigger": {
+            "type": "advance"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "overlap"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlap",
+      "instances": [
+        {
+          "id": "overlap-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "overlap-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 100,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "launch-b",
+          "type": "click",
+          "instanceId": "overlap-card",
+          "zone": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200
+          },
+          "label": "Lanzar clip B",
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "overlap-a"
+            }
+          ]
+        },
+        {
+          "id": "launch",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "launch-b"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "overlap-b"
+            }
+          ]
+        },
+        {
+          "id": "next",
+          "trigger": {
+            "type": "advance"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "hotspot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hotspot",
+      "instances": [
+        {
+          "id": "hotspot-bg",
+          "panelId": "bg-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "hotspot-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 100,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "catch",
+          "type": "click",
+          "instanceId": "hotspot-card",
+          "zone": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200
+          },
+          "label": "Atrapar la tarjeta",
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "enter",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "hotspot-sweep"
+            }
+          ]
+        },
+        {
+          "id": "caught",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "catch"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "lastHit",
+              "value": {
+                "kind": "literal",
+                "value": "hit"
+              }
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "trigger": {
+            "type": "animation.finished",
+            "clipId": "hotspot-sweep"
+          },
+          "actions": [
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "id": "move-card",
+      "sceneId": "move",
+      "durationMs": 3000,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "move-card",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 100,
+              "easing": "linear"
+            },
+            {
+              "atMs": 1500,
+              "value": 980,
+              "easing": "easeInOut"
+            },
+            {
+              "atMs": 3000,
+              "value": 100,
+              "easing": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fade-card",
+      "sceneId": "fade",
+      "durationMs": 3000,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "fade-card",
+            "property": "opacity"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "atMs": 1500,
+              "value": 1,
+              "easing": "easeOut"
+            },
+            {
+              "atMs": 3000,
+              "value": 0.3,
+              "easing": "easeIn"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scale-card",
+      "sceneId": "scale",
+      "durationMs": 2400,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "scale-card",
+            "property": "width"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 200,
+              "easing": "linear"
+            },
+            {
+              "atMs": 2400,
+              "value": 360,
+              "easing": "easeInOut"
+            }
+          ]
+        },
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "scale-card",
+            "property": "height"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 200,
+              "easing": "linear"
+            },
+            {
+              "atMs": 2400,
+              "value": 360,
+              "easing": "easeInOut"
+            }
+          ]
+        },
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "scale-card",
+            "property": "rotation"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 0,
+              "easing": "linear"
+            },
+            {
+              "atMs": 2400,
+              "value": 360,
+              "easing": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "camera-move",
+      "sceneId": "camera",
+      "durationMs": 2400,
+      "tracks": [
+        {
+          "target": {
+            "kind": "camera",
+            "property": "zoom"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 1,
+              "easing": "linear"
+            },
+            {
+              "atMs": 2400,
+              "value": 1.8,
+              "easing": "easeInOut"
+            }
+          ]
+        },
+        {
+          "target": {
+            "kind": "camera",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 640,
+              "easing": "linear"
+            },
+            {
+              "atMs": 2400,
+              "value": 700,
+              "easing": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlap-a",
+      "sceneId": "overlap",
+      "durationMs": 4000,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "overlap-card",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 100,
+              "easing": "linear"
+            },
+            {
+              "atMs": 4000,
+              "value": 980,
+              "easing": "linear"
+            }
+          ]
+        },
+        {
+          "target": {
+            "kind": "layer",
+            "instanceId": "overlap-card",
+            "layerId": "glow",
+            "property": "opacity"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 1,
+              "easing": "linear"
+            },
+            {
+              "atMs": 4000,
+              "value": 0,
+              "easing": "linear"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "overlap-b",
+      "sceneId": "overlap",
+      "durationMs": 1500,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "overlap-card",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 500,
+              "easing": "linear"
+            },
+            {
+              "atMs": 1500,
+              "value": 200,
+              "easing": "easeInOut"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "hotspot-sweep",
+      "sceneId": "hotspot",
+      "durationMs": 4000,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "hotspot-card",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 100,
+              "easing": "linear"
+            },
+            {
+              "atMs": 4000,
+              "value": 980,
+              "easing": "linear"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

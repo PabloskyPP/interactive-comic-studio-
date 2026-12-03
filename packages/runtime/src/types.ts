@@ -52,7 +52,8 @@ export type AnimationTarget = AnimationClip["tracks"][number]["target"];
 export type RuntimeCommand =
   | { type: "scene.entered"; sceneId: string; generation: number }
   | { type: "scene.restored"; sceneId: string; generation: number }
-  | { type: "animation.play"; clipId: string; token: number; generation: number }
+  /** `atMs` is the logical (`activePlayMs`) instant at which the playback starts; adapters must use it as the clip origin. */
+  | { type: "animation.play"; clipId: string; token: number; generation: number; atMs: number }
   | { type: "animation.cancel"; clipId: string; token: number }
   /** The playback keeps running but no longer owns these tracks. */
   | { type: "animation.cancelTracks"; clipId: string; token: number; targets: AnimationTarget[] }

@@ -565,7 +565,7 @@ describe("external commands and completions", () => {
     const { commands } = external();
     expect(commands).toEqual([
       { type: "scene.entered", sceneId: "a", generation: 1 },
-      { type: "animation.play", clipId: "clip", token: expect.any(Number), generation: 1 },
+      { type: "animation.play", clipId: "clip", token: expect.any(Number), generation: 1, atMs: 0 },
       { type: "audio.play", assetId: "sfx", playbackId: "scene-sound", token: expect.any(Number), channel: "effects", loop: false, scope: "scene", volume: 0.5 },
       { type: "audio.play", assetId: "sfx", playbackId: "story-music", token: expect.any(Number), channel: "music", loop: true, scope: "story", volume: 1 },
     ]);
@@ -805,9 +805,9 @@ describe("ICS-002B.1 animation track ownership", () => {
   it("cancels only the lost track and keeps the rest of the playback", () => {
     const { engine, commands } = overlapping();
     expect(commands.filter((c) => c.type.startsWith("animation."))).toEqual([
-      { type: "animation.play", clipId: "A", token: expect.any(Number), generation: 1 },
+      { type: "animation.play", clipId: "A", token: expect.any(Number), generation: 1, atMs: 0 },
       { type: "animation.cancelTracks", clipId: "A", token: tokenOf(commands, "A"), targets: [boxX] },
-      { type: "animation.play", clipId: "B", token: expect.any(Number), generation: 1 },
+      { type: "animation.play", clipId: "B", token: expect.any(Number), generation: 1, atMs: 0 },
     ]);
     expect(engine.getSnapshot().activeAnimations.map((a) => a.clipId)).toEqual(["A", "B"]);
   });
