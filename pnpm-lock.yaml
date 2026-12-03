@@ -30,6 +30,34 @@ importers:
         specifier: 3.2.6
         version: 3.2.6(jsdom@26.1.0)
 
+  apps/animation-demo:
+    dependencies:
+      '@ics/animation':
+        specifier: workspace:*
+        version: link:../../packages/animation
+      '@ics/interactions':
+        specifier: workspace:*
+        version: link:../../packages/interactions
+      '@ics/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+      '@ics/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@ics/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
+    devDependencies:
+      vite:
+        specifier: 6.4.4
+        version: 6.4.4
+
   apps/interactions-demo:
     dependencies:
       '@ics/interactions':
@@ -76,6 +104,21 @@ importers:
       vite:
         specifier: 6.4.4
         version: 6.4.4
+
+  packages/animation:
+    dependencies:
+      '@ics/interactions':
+        specifier: workspace:*
+        version: link:../interactions
+      '@ics/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@ics/schema':
+        specifier: workspace:*
+        version: link:../schema
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
 
   packages/interactions:
     dependencies:

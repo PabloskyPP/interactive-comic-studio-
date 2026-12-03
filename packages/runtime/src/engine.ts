@@ -816,7 +816,7 @@ export class NarrativeEngine {
         if (previous) this.emit({ type: "animation.cancel", clipId: clip.id, token: previous.token });
         const token = this.nextSeq();
         run.animations.set(clip.id, { token, tracks });
-        this.emit({ type: "animation.play", clipId: clip.id, token, generation: run.generation });
+        this.emit({ type: "animation.play", clipId: clip.id, token, generation: run.generation, atMs: this.activeMs() });
         return false;
       }
       case "audio.play": {
