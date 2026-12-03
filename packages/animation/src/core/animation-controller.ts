@@ -286,6 +286,7 @@ export function createAnimationController(
     start() {
       if (disposed || stopLoop) return;
       stopLoop = startFrameLoop(() => controller.frame(), options.scheduler ?? browserScheduler);
+      update();
     },
     stop() {
       stopLoop?.();

@@ -110,6 +110,9 @@ importers:
       '@ics/interactions':
         specifier: workspace:*
         version: link:../interactions
+      '@ics/renderer':
+        specifier: workspace:*
+        version: link:../renderer
       '@ics/runtime':
         specifier: workspace:*
         version: link:../runtime
@@ -119,6 +122,9 @@ importers:
       react:
         specifier: 19.1.0
         version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
 
   packages/interactions:
     dependencies:
