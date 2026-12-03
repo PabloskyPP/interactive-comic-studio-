@@ -37,3 +37,21 @@ Use `pnpm build:renderer` to compile the demo for production. The root `package.
 `validateProject` accepts an in-memory normalized project, performs strict structural parsing first, then checks statically knowable references, IDs, value types, paths, ranges, track targets, event fields, and terminal action ordering. Diagnostics contain severity, code, path, message, and an entity ID when available. It never evaluates scripts or executes project-supplied code.
 
 Runtime-dependent guarantees remain unvalidated here: interaction enablement and consumption, timer deadlines and clock behavior, animation/audio completion, pending asynchronous events, checkpoint stability and restore behavior, and reachability under runtime state. These are covered by the ICS-002 engine in `packages/runtime` (see `docs/05-narrative-engine.md`); static validation cannot determine which conditional branch will run.
+
+
+## Para ejecutar programa en local
+npm install --prefix "$env:LOCALAPPDATA\ics-tools" corepack@latest
+$env:PATH = "$env:LOCALAPPDATA\ics-tools;$env:PATH"
+
+corepack.cmd prepare pnpm@10.11.0 --activate
+corepack.cmd pnpm install --frozen-lockfile
+corepack.cmd pnpm dev:renderer
+
+Si error:
+npm install --prefix "$env:LOCALAPPDATA\ics-tools" corepack@latest
+Luego:
+& "$env:LOCALAPPDATA\ics-tools\corepack.cmd" pnpm install --frozen-lockfile
+Y luego para probar interfaz renderizado: 
+& "$env:LOCALAPPDATA\ics-tools\corepack.cmd" pnpm --filter renderer-demo dev
+ E interfaz interacciones:
+& "$env:LOCALAPPDATA\ics-tools\node_modules\.bin\corepack.cmd" pnpm --filter interactions-demo dev
