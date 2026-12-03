@@ -8,6 +8,7 @@ import {
   boxX,
   clipOf,
   create,
+  instance,
   layerOpacity,
   makeProject,
   onAdvance,
@@ -231,6 +232,103 @@ describe("completion ordering and chaining", () => {
     t.controller.update();
     expect(t.controller.getPlaybacks()).toEqual([]);
     expect(xOf(t.controller.getView().visual)).toBe(100);
+  });
+});
+
+describe("deferred finishes", () => {
+  const hold = (reason: "paused" | "reentrant") => {
+    const t = setup(slide);
+    const engine = t.engine as { send: NarrativeEngine["send"] };
+    let calls = 0;
+    engine.send = (): SendResult => {
+      calls += 1;
+      return { status: "deferred", reason };
+    };
+    return { t, engine, calls: () => calls };
+  };
+
+  it.each(["paused", "reentrant"] as const)("sends a %s-deferred finish once and keeps the final projection", (reason) => {
+    const { t, calls } = hold(reason);
+    t.step(100);
+    t.step(100);
+    t.step(100);
+    expect(calls()).toBe(1);
+    expect(t.controller.getPlaybacks()[0]!.finishing).toBe(true);
+    expect(xOf(t.controller.getView().visual)).toBe(100);
+    expect(xOf(t.controller.getView().narrative)).toBe(0);
+  });
+
+  it("retires the pending playback when the runtime consolidates it", () => {
+    const { t, engine } = hold("reentrant");
+    t.step(100);
+    engine.send = t.realSend;
+    const { token } = t.controller.getPlaybacks()[0]!;
+    t.realSend({ type: "animation.finished", clipId: "A", token });
+    t.controller.update();
+    expect(t.controller.getPlaybacks()).toEqual([]);
+    expect(xOf(t.controller.getView().visual)).toBe(100);
+    expect(xOf(t.controller.getView().narrative)).toBe(100);
+  });
+
+  it("retires the pending playback when the run restarts", () => {
+    const { t } = hold("paused");
+    t.step(100);
+    t.engine.start();
+    t.controller.update();
+    expect(t.controller.getPlaybacks().every((p) => !p.finishing)).toBe(true);
+    expect(xOf(t.controller.getView().narrative)).toBe(0);
+  });
+});
+
+describe("track identity with separator-like identifiers", () => {
+  const sepPanel = (id: string, layerId: string) => ({
+    id,
+    width: 100,
+    height: 100,
+    layers: [{ id: layerId, assetId: "img", rect: { x: 0, y: 0, width: 100, height: 100 }, opacity: 1, visible: true, zIndex: 0 }],
+    bubbles: [],
+  });
+  const target = (instanceId: string, layerId: string) => ({ kind: "layer", instanceId, layerId, property: "opacity" });
+  const project = () =>
+    makeProject(
+      [
+        scene("a", {
+          instances: [instance("a", { }), instance("a:b", {})].map((i, n) => ({ ...i, panelId: n === 0 ? "p1" : "p2" })),
+          rules: [onEnter("e", [play("A"), play("B")])],
+        }),
+      ],
+      [
+        clipOf("A", [track(target("a", "b:c"), 1, 0.2)]),
+        clipOf("B", [track(target("a:b", "c"), 1, 0.6)]),
+      ],
+      [sepPanel("p1", "b:c"), sepPanel("p2", "c")],
+    );
+
+  it("keeps both clips running and consolidates both layers with the runtime", () => {
+    const t = setup(project());
+    t.step(50);
+    expect(t.controller.getPlaybacks().map((p) => p.ownedTracks.length)).toEqual([1, 1]);
+    expect(t.controller.getView().values).toHaveLength(2);
+    t.step(100);
+    t.step(100);
+    const overrides = t.engine.getSnapshot().layerOverrides;
+    expect(overrides.find((o) => o.instanceId === "a" && o.layerId === "b:c")?.opacity).toBe(0.2);
+    expect(overrides.find((o) => o.instanceId === "a:b" && o.layerId === "c")?.opacity).toBe(0.6);
+  });
+
+  it("a direct write to one target does not cancel the look-alike target", () => {
+    const p = project();
+    p.scenes[0]!.rules.push({
+      id: "patch",
+      trigger: { type: "advance" },
+      actions: [{ type: "layer.patch", instanceId: "a", layerId: "b:c", patch: { opacity: 0.9 } }],
+    } as never);
+    const t = setup(p);
+    t.step(10);
+    t.engine.send({ type: "advance" });
+    t.controller.update();
+    const owned = Object.fromEntries(t.controller.getPlaybacks().map((pb) => [pb.clipId, pb.ownedTracks.length]));
+    expect(owned).toEqual({ B: 1 });
   });
 });
 

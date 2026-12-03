@@ -22,7 +22,7 @@ engine ──commands──▶ AnimationController ──values──▶ project
 | `projectVisualSnapshot(narrative, values)` | Returns a NEW snapshot with the animated values applied. |
 | `previewClip(narrative, clip, timeMs)` | Editor preview: evaluate + project, without an engine. |
 | `useAnimatedSnapshot(controller)` | `useSyncExternalStore` over the published view `{ narrative, visual, values }`. |
-| `useAnimationHost(controller)` | React host: starts/stops the single frame loop and reuses `createPauseController`. |
+| `useAnimationHost(controller, { pauseWhenHidden? })` | React host: starts/stops the controller's single frame loop and reuses `createPauseController`. The frame scheduler is a controller option (`createAnimationController(engine, project, { scheduler })`), not a hook option. |
 
 ## Formats and evaluation
 
@@ -35,9 +35,13 @@ engine ──commands──▶ AnimationController ──values──▶ project
   values, known easing, no keyframe beyond the clip duration, one track per target. Invalid tracks
   are skipped and reported as diagnostics (`controller.getDiagnostics()`); `evaluateTrack` throws
   `RangeError`.
-- Domain: opacity is clamped to [0, 1]; `width`, `height` and `zoom` are clamped to a tiny positive
-  minimum. Rotation is interpolated numerically (no shortest arc: 0 → 360 turns once).
-- Track identity (`trackKey`) is a JSON tuple, so ids containing separators never collide.
+- Domain: opacity is clamped to [0, 1]. Sizes and zoom are strictly positive in the schema, so valid
+  keyframe values (however small) are returned exactly as the runtime consolidates them; interpolation
+  is a convex combination clamped to its segment, so it never overshoots or overflows to a non-finite
+  value. Rotation is interpolated numerically (no shortest arc: 0 → 360 turns once).
+- Track identity is a JSON tuple in `trackKey` (animation) and in the runtime's internal ownership
+  keys (and the schema's duplicate-track check compares the whole target), so ids containing
+  separators never collide.
 
 ## Logical clock and frame order
 
@@ -61,8 +65,9 @@ the matching playbacks. Playbacks are keyed by `(clipId, token)` and bound to `r
 `sceneGeneration`, so a stale playback can never finish a newer run.
 
 `animation.finished` is sent once per playback. `accepted` clears it; `ignored`/`rejected` drop it
-(the runtime no longer expects it); `deferred` (paused or reentrant) keeps the final projection
-until the runtime confirms. The runtime applies the final values of the tracks the clip still owns
+(the runtime no longer expects it); `deferred` (paused or reentrant) marks it as sent, never resends
+it, and keeps the final projection until the runtime consolidates it or drops it (scene change,
+restart, cancellation). The runtime applies the final values of the tracks the clip still owns
 to the **narrative** snapshot on `animation.finished`.
 
 ## Visual vs narrative snapshot

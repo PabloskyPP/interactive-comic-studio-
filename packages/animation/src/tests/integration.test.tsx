@@ -48,7 +48,7 @@ function build(withClip: boolean) {
 
 function Harness({ controller, project }: { controller: AnimationController; project: ReturnType<typeof build>["project"] }) {
   const view = useAnimatedSnapshot(controller);
-  useAnimationHost(controller, { scheduler: new ManualScheduler(), pauseWhenHidden: false });
+  useAnimationHost(controller, { pauseWhenHidden: false });
   return (
     <ComicStage project={project} snapshot={view.visual} resolveAsset={() => undefined}>
       {(geometry) => (

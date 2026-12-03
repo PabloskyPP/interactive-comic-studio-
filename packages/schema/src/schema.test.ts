@@ -75,6 +75,29 @@ describe("validateProject", () => {
     expect(codes(project)).toContain("animation.keyframe-range");
   });
 
+  it("tells apart animation targets whose identifiers contain separators and still flags true duplicates", () => {
+    const project = clone(demo);
+    const layer = (id: string) => ({ ...clone(project.panels[0]!.layers[0]!), id });
+    project.panels.push(
+      { ...clone(project.panels[0]!), id: "sep-p1", layers: [layer("b:c")], bubbles: [] },
+      { ...clone(project.panels[0]!), id: "sep-p2", layers: [layer("c")], bubbles: [] },
+    );
+    const scene = project.scenes.find(({ id }) => id === "opening")!;
+    const base = clone(scene.instances[0]!);
+    scene.instances.push({ ...base, id: "a", panelId: "sep-p1" }, { ...base, id: "a:b", panelId: "sep-p2" });
+    const track = (instanceId: string, layerId: string) => ({
+      target: { kind: "layer" as const, instanceId, layerId, property: "opacity" as const },
+      keyframes: [
+        { atMs: 0, value: 0, easing: "linear" as const },
+        { atMs: 100, value: 1, easing: "linear" as const },
+      ],
+    });
+    project.animations.push({ id: "sep", sceneId: "opening", durationMs: 100, tracks: [track("a", "b:c"), track("a:b", "c")] });
+    expect(codes(project)).not.toContain("animation.duplicate-track");
+    project.animations[project.animations.length - 1]!.tracks.push(track("a", "b:c"));
+    expect(codes(project)).toContain("animation.duplicate-track");
+  });
+
   it("rejects event fields unavailable for a trigger", () => {
     const project = clone(demo);
     project.scenes[0]!.rules[0]!.when = {

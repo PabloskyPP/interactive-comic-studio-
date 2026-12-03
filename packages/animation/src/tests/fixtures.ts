@@ -40,7 +40,7 @@ export const boxX = (sceneId = "a") => ({ kind: "panel", instanceId: `${sceneId}
 export const boxOpacity = (sceneId = "a") => ({ kind: "panel", instanceId: `${sceneId}-box`, property: "opacity" });
 export const layerOpacity = (sceneId = "a") => ({ kind: "layer", instanceId: `${sceneId}-box`, layerId: "layer", property: "opacity" });
 
-export const makeProject = (scenes: unknown[], animations: unknown[] = []): Project =>
+export const makeProject = (scenes: unknown[], animations: unknown[] = [], extraPanels: unknown[] = []): Project =>
   ({
     manifest: { ...structuredClone(baseManifest), projectId: "unit", entrySceneId: (scenes[0] as { id: string }).id },
     assets: [{ id: "img", kind: "image", path: "img.png", mime: "image/png" }],
@@ -54,6 +54,7 @@ export const makeProject = (scenes: unknown[], animations: unknown[] = []): Proj
         layers: [{ id: "layer", assetId: "img", rect: { x: 0, y: 0, width: 100, height: 100 }, opacity: 1, visible: true, zIndex: 0 }],
         bubbles: [],
       },
+      ...extraPanels,
     ],
     scenes,
     animations,

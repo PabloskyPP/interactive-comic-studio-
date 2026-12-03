@@ -9,7 +9,7 @@ export type {
   Keyframe,
 } from "./types.js";
 export { applyEasing, clamp01, isEasingName } from "./core/easing.js";
-export { MIN_POSITIVE, clampToDomain, interpolate } from "./core/interpolation.js";
+export { clampToDomain, interpolate } from "./core/interpolation.js";
 export { evaluateTrack, trackKey, validateTrack } from "./core/track-evaluator.js";
 export { evaluateClip, type EvaluateClipOptions } from "./core/clip-evaluator.js";
 export {

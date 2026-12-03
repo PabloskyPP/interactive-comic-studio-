@@ -83,12 +83,39 @@ describe("track evaluation", () => {
     const shrink = track(
       [
         { atMs: 0, value: 100, easing: "linear" },
-        { atMs: 10, value: 0, easing: "linear" },
+        { atMs: 10, value: 1e-9, easing: "linear" },
       ],
       { kind: "camera", property: "zoom" },
     );
-    expect(evaluateTrack(shrink, 10)).toBeGreaterThan(0);
+    expect(evaluateTrack(shrink, 10)).toBe(1e-9); // the exact keyframe value, as the runtime consolidates it
     expect(evaluateTrack(shrink, 9.999)).toBeGreaterThan(0);
+    expect(evaluateTrack(shrink, 5)).toBeCloseTo(50, 5);
+  });
+
+  it("returns exactly the keyframe values the runtime consolidates, even tiny positive ones", () => {
+    const tiny = track(
+      [
+        { atMs: 0, value: 3e-12, easing: "easeIn" },
+        { atMs: 10, value: 7e-12, easing: "easeOut" },
+      ],
+      { kind: "panel", instanceId: "hero", property: "width" },
+    );
+    expect(evaluateTrack(tiny, 0)).toBe(3e-12);
+    expect(evaluateTrack(tiny, 10)).toBe(7e-12);
+    expect(evaluateTrack(tiny, 99)).toBe(7e-12);
+  });
+
+  it("never produces non-finite values or overshoot with extreme finite keyframes", () => {
+    const extreme = track([
+      { atMs: 0, value: -Number.MAX_VALUE, easing: "linear" },
+      { atMs: 10, value: Number.MAX_VALUE, easing: "linear" },
+    ]);
+    for (const t of [0, 1, 2.5, 5, 7.3, 9.999, 10]) {
+      const value = evaluateTrack(extreme, t);
+      expect(Number.isFinite(value)).toBe(true);
+      expect(Math.abs(value)).toBeLessThanOrEqual(Number.MAX_VALUE);
+    }
+    expect(evaluateTrack(extreme, 5)).toBe(0);
   });
 
   it("is deterministic and does not mutate its inputs", () => {

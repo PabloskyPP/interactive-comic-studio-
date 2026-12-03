@@ -107,12 +107,15 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** JSON tuple: identifiers may contain any character, so separator-joined keys could collide. */
 const targetKey = (target: AnimationTarget): string =>
-  target.kind === "panel"
-    ? `panel:${target.instanceId}:${target.property}`
-    : target.kind === "layer"
-      ? `layer:${target.instanceId}:${target.layerId}:${target.property}`
-      : `camera:${target.property}`;
+  JSON.stringify(
+    target.kind === "panel"
+      ? ["panel", target.instanceId, target.property]
+      : target.kind === "layer"
+        ? ["layer", target.instanceId, target.layerId, target.property]
+        : ["camera", target.property],
+  );
 
 function matches(trigger: Trigger, event: QueuedEvent): boolean {
   if (trigger.type !== event.kind) return false;
@@ -789,7 +792,7 @@ export class NarrativeEngine {
           if (value === undefined) continue;
           transform[key] = value;
           if ((TRANSFORM_NUMERIC as readonly string[]).includes(key)) {
-            this.cancelTracks([`panel:${action.instanceId}:${key}`]);
+            this.cancelTracks([targetKey({ kind: "panel", instanceId: action.instanceId, property: key as "x" })]);
           }
         }
         return false;
@@ -798,14 +801,14 @@ export class NarrativeEngine {
         const override = this.overrideFor(action.instanceId, action.layerId);
         if (action.patch.opacity !== undefined) {
           override.opacity = action.patch.opacity;
-          this.cancelTracks([`layer:${action.instanceId}:${action.layerId}:opacity`]);
+          this.cancelTracks([targetKey({ kind: "layer", instanceId: action.instanceId, layerId: action.layerId, property: "opacity" })]);
         }
         if (action.patch.visible !== undefined) override.visible = action.patch.visible;
         return false;
       }
       case "camera.set":
         run.camera = { ...action.camera };
-        this.cancelTracks(["x", "y", "zoom", "rotation"].map((p) => `camera:${p}`));
+        this.cancelTracks((["x", "y", "zoom", "rotation"] as const).map((property) => targetKey({ kind: "camera", property })));
         return false;
       case "animation.play": {
         const clip = this.clips.get(action.clipId);

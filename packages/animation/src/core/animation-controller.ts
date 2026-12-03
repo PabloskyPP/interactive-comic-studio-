@@ -181,11 +181,11 @@ export function createAnimationController(
         playbacks.delete(key);
         return true;
       case "deferred":
-        if (result.reason === "paused") {
-          playback.finishSent = true;
-          return true;
-        }
-        return false;
+        // Both reasons mean the runtime keeps the completion (the pause queue or the reentrant inbox),
+        // so it is never sent again. The playback keeps its final projection until `reconcile` sees the
+        // runtime consolidate it (accepted) or drop it (scene change, restart, cancellation).
+        playback.finishSent = true;
+        return result.reason === "paused";
       case "ignored":
         if (isActive(engine.getSnapshot(), playback) && result.reason === "duplicate-completion") playback.finishSent = true;
         else playbacks.delete(key);
