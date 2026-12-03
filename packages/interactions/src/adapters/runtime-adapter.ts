@@ -84,3 +84,48 @@ export function sendAdvance(
   if (isInputBlocked(current)) return { status: "ignored", reason: "blocked" };
   return engine.send({ type: "advance", sceneGeneration: origin.sceneGeneration });
 }
+
+/** True when the scene still has an `advance` rule that has not been consumed (`once`). */
+export function sceneAcceptsAdvance(project: Project, snapshot: EngineSnapshot): boolean {
+  if (snapshot.status !== "running") return false;
+  const scene = project.scenes.find(({ id }) => id === snapshot.sceneId);
+  if (!scene) return false;
+  const consumed = new Set(snapshot.consumedRuleIds);
+  return scene.rules.some((rule) => rule.trigger.type === "advance" && !consumed.has(rule.id));
+}
+
+export type ResultFeedback = {
+  /** Reader-facing explanation (Spanish); `undefined` when the engine accepted the input. */
+  message: string | undefined;
+  /** True when the same prompt may legitimately be submitted again. */
+  retry: boolean;
+};
+
+const REJECTED: Record<string, string> = {
+  "text-too-long": "La respuesta es demasiado larga.",
+  "invalid-value": "La respuesta no es válida.",
+  "invalid-option": "Esa opción ya no es válida.",
+  "wrong-key": "Tecla incorrecta.",
+};
+
+/**
+ * Classifies a submit result. `accepted` and `deferred` both keep the prompt locked (deferred means
+ * "queued", never "executed", and the engine will resolve it); `rejected` lets the reader fix the
+ * answer; `ignored` is final unless the cause is a pause.
+ */
+export function classifyResult(result: SubmitResult): ResultFeedback {
+  switch (result.status) {
+    case "accepted":
+    case "deferred":
+      return { message: undefined, retry: false };
+    case "rejected":
+      return { message: REJECTED[result.reason] ?? "No se pudo enviar la respuesta.", retry: true };
+    case "ignored":
+      if (result.reason === "paused" || result.reason === "blocked") {
+        return { message: "El juego está en pausa.", retry: true };
+      }
+      if (result.reason === "not-running") return { message: "La historia ha terminado.", retry: false };
+      if (result.reason === "already-submitted") return { message: undefined, retry: false };
+      return { message: "Esta pregunta ya no está disponible.", retry: false };
+  }
+}

@@ -1,0 +1,351 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "interactions-hit-test",
+    "contentVersion": "1.0.0",
+    "title": "Prueba de hit-testing",
+    "stage": {
+      "width": 1280,
+      "height": 720
+    },
+    "entrySceneId": "overlap",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": [
+        "project.json"
+      ],
+      "panels": [
+        "project.json"
+      ],
+      "scenes": [
+        "project.json"
+      ],
+      "animations": [
+        "project.json"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "background",
+      "kind": "image",
+      "path": "assets/background.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card-a",
+      "kind": "image",
+      "path": "assets/card-a.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card-b",
+      "kind": "image",
+      "path": "assets/card-b.svg",
+      "mime": "image/svg+xml"
+    }
+  ],
+  "variables": [
+    {
+      "id": "lastHit",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "hits",
+      "type": "number",
+      "initial": 0
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-hit",
+      "title": "Hit-test",
+      "sceneIds": [
+        "overlap"
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "backdrop",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": []
+    },
+    {
+      "id": "card-a",
+      "width": 400,
+      "height": 300,
+      "layers": [
+        {
+          "id": "card-a-layer",
+          "assetId": "card-a",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": []
+    },
+    {
+      "id": "card-b",
+      "width": 400,
+      "height": 300,
+      "layers": [
+        {
+          "id": "card-b-layer",
+          "assetId": "card-b",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": []
+    }
+  ],
+  "scenes": [
+    {
+      "id": "overlap",
+      "instances": [
+        {
+          "id": "backdrop-view",
+          "panelId": "backdrop",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "a-view",
+          "panelId": "card-a",
+          "transform": {
+            "x": 200,
+            "y": 150,
+            "width": 400,
+            "height": 300,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        },
+        {
+          "id": "b-view",
+          "panelId": "card-b",
+          "transform": {
+            "x": 450,
+            "y": 250,
+            "width": 400,
+            "height": 300,
+            "rotation": 20,
+            "opacity": 1,
+            "zIndex": 2,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "zone-a-wide",
+          "type": "click",
+          "instanceId": "a-view",
+          "zone": {
+            "x": 0,
+            "y": 0,
+            "width": 400,
+            "height": 300
+          },
+          "label": "Tarjeta A (zona amplia)",
+          "initiallyEnabled": true
+        },
+        {
+          "id": "zone-a-inner",
+          "type": "click",
+          "instanceId": "a-view",
+          "zone": {
+            "x": 150,
+            "y": 100,
+            "width": 100,
+            "height": 100
+          },
+          "label": "Tarjeta A (zona interior)",
+          "initiallyEnabled": true
+        },
+        {
+          "id": "zone-b-corner",
+          "type": "click",
+          "instanceId": "b-view",
+          "zone": {
+            "x": 300,
+            "y": 0,
+            "width": 100,
+            "height": 100
+          },
+          "label": "Tarjeta B (esquina)",
+          "initiallyEnabled": true
+        },
+        {
+          "id": "zone-backdrop",
+          "type": "click",
+          "instanceId": "backdrop-view",
+          "zone": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "label": "Fondo",
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "hit-zone-a-wide",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "zone-a-wide"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "lastHit",
+              "value": {
+                "kind": "literal",
+                "value": "zone-a-wide"
+              }
+            },
+            {
+              "type": "variable.add",
+              "variableId": "hits",
+              "amount": 1
+            },
+            {
+              "type": "interaction.enable",
+              "interactionId": "zone-a-wide"
+            }
+          ]
+        },
+        {
+          "id": "hit-zone-a-inner",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "zone-a-inner"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "lastHit",
+              "value": {
+                "kind": "literal",
+                "value": "zone-a-inner"
+              }
+            },
+            {
+              "type": "variable.add",
+              "variableId": "hits",
+              "amount": 1
+            },
+            {
+              "type": "interaction.enable",
+              "interactionId": "zone-a-inner"
+            }
+          ]
+        },
+        {
+          "id": "hit-zone-b-corner",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "zone-b-corner"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "lastHit",
+              "value": {
+                "kind": "literal",
+                "value": "zone-b-corner"
+              }
+            },
+            {
+              "type": "variable.add",
+              "variableId": "hits",
+              "amount": 1
+            },
+            {
+              "type": "interaction.enable",
+              "interactionId": "zone-b-corner"
+            }
+          ]
+        },
+        {
+          "id": "hit-zone-backdrop",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "zone-backdrop"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "lastHit",
+              "value": {
+                "kind": "literal",
+                "value": "zone-backdrop"
+              }
+            },
+            {
+              "type": "variable.add",
+              "variableId": "hits",
+              "amount": 1
+            },
+            {
+              "type": "interaction.enable",
+              "interactionId": "zone-backdrop"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}

@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import type { EngineSnapshot, NarrativeEngine } from "@ics/runtime";
 import type { Project } from "@ics/schema";
 import type { EnabledInteraction, InteractionOutcome, KeyInteraction } from "../types.js";
-import { getEnabledInteractions, isInputBlocked, submitActivation } from "./runtime-adapter.js";
+import { activationKey, getEnabledInteractions, isInputBlocked, submitActivation } from "./runtime-adapter.js";
 
 type EventLike = Pick<
   KeyboardEvent,
@@ -20,17 +20,39 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   return !!editable && editable.getAttribute("contenteditable")?.toLowerCase() !== "false";
 }
 
+const ACTIVATION_CODES = new Set(["Space", "Enter", "NumpadEnter"]);
+
+/**
+ * True when the browser itself would activate the target with Space/Enter (buttons, links,
+ * summaries, ARIA buttons/links/checkboxes...). Such a press belongs to the focused control and
+ * must never also resolve a narrative key interaction.
+ */
+export function isActivatableTarget(target: EventTarget | null): boolean {
+  const element = target as Partial<HTMLElement> | null;
+  if (!element || typeof element.tagName !== "string") return false;
+  const tag = element.tagName.toUpperCase();
+  if (tag === "BUTTON" || tag === "SUMMARY" || tag === "INPUT") return true;
+  if (tag === "A" && element.hasAttribute?.("href")) return true;
+  const role = element.getAttribute?.("role");
+  return (
+    role === "button" || role === "link" || role === "checkbox" || role === "radio" ||
+    role === "switch" || role === "menuitem" || role === "option"
+  );
+}
+
 /**
  * Whether a keydown may be considered at all: not an auto-repeat, not part of IME composition
  * (`isComposing` / legacy keyCode 229), not already handled, not a browser/OS shortcut
- * (Ctrl/Alt/Meta), and not typed into an editable control.
+ * (Ctrl/Alt/Meta), not typed into an editable control, and (for Space/Enter) not pressed on a
+ * focused control that the browser activates itself.
  */
 export function shouldHandleKeyEvent(event: EventLike): boolean {
   if (event.repeat || event.isComposing || event.keyCode === 229) return false;
   if (event.defaultPrevented) return false;
   if (event.ctrlKey || event.altKey || event.metaKey) return false;
   if (!event.code || event.code === "Unidentified") return false;
-  return !isEditableTarget(event.target);
+  if (isEditableTarget(event.target)) return false;
+  return !(ACTIVATION_CODES.has(event.code) && isActivatableTarget(event.target));
 }
 
 /**
@@ -74,6 +96,7 @@ export function useKeyInteractions({
   onResult,
 }: UseKeyInteractionsOptions): void {
   const latest = useRef({ project, snapshot, onResult });
+  const sent = useRef(new Set<string>());
   useEffect(() => {
     latest.current = { project, snapshot, onResult };
   });
@@ -87,8 +110,11 @@ export function useKeyInteractions({
       if (isInputBlocked(current.snapshot)) return;
       const match = resolveKeyInteraction(getEnabledInteractions(current.project, current.snapshot), event.code);
       if (!match) return;
+      const key = activationKey(match.activation);
+      if (sent.current.has(key)) return;
       event.preventDefault();
       const result = submitActivation(engine, match.activation, { code: event.code });
+      if (result.status === "accepted" || result.status === "deferred") sent.current.add(key);
       current.onResult?.({ activation: match.activation, result });
     });
   }, [engine, enabled, target]);

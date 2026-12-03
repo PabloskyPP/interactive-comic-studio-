@@ -7,7 +7,7 @@ import {
   type StageGeometry,
 } from "@ics/renderer";
 import type { PanelInstance, Rect } from "@ics/schema";
-import type { Point } from "../types.js";
+import type { ClickInteraction, EnabledInteraction, Point } from "../types.js";
 
 /** A currently enabled rectangular click zone, in the local coordinates of its panel instance. */
 export type ClickZoneCandidate = {
@@ -121,4 +121,20 @@ export function zoneToViewportQuad(candidate: ClickZoneCandidate, geometry: Stag
     { x: clipped.x + clipped.width, y: clipped.y + clipped.height },
     { x: clipped.x, y: clipped.y + clipped.height },
   ].map((corner) => transformPoint(matrix, corner));
+}
+
+/** Click zones of the currently enabled click interactions, in the scene declaration order. */
+export function toClickZones(enabled: readonly EnabledInteraction[]): ClickZoneCandidate[] {
+  const zones: ClickZoneCandidate[] = [];
+  for (const entry of enabled) {
+    if (entry.interaction.type !== "click") continue;
+    const interaction: ClickInteraction = entry.interaction;
+    zones.push({
+      interactionId: interaction.id,
+      instanceId: interaction.instanceId,
+      zone: interaction.zone,
+      order: entry.order,
+    });
+  }
+  return zones;
 }
