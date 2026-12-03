@@ -14,6 +14,8 @@ authority**. It decides whether an answer is `accepted`, `rejected`, `ignored` o
 | `useEngineHost`, `createPauseController` | Tick loop and pause reasons. |
 | `hitTestClick`, `zoneToViewportQuad` | Pure geometry. |
 
+When animations are used (ICS-005), tick with `useAnimationHost` from `@ics/animation` instead of `useEngineHost({ tick: true })`, and give `InteractionLayer` the narrative snapshot plus the geometry returned by the (visual) `ComicStage`; see `docs/09-animation-system.md`.
+
 ## Identifiers are captured, never refreshed
 
 Every UI element carries the `ActivationRef` (`runId`, `sceneGeneration`, `interactionId`,

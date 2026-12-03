@@ -23,10 +23,18 @@ export default defineConfig({
     },
   },
   projects: [{ name: "chromium" }],
-  webServer: {
-    command: "corepack pnpm build:interactions && corepack pnpm --filter interactions-demo preview",
-    url: "http://localhost:4173",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: "corepack pnpm build:interactions && corepack pnpm --filter interactions-demo preview",
+      url: "http://localhost:4173",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: "corepack pnpm build:animation && corepack pnpm --filter animation-demo preview",
+      url: "http://localhost:4174",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 });

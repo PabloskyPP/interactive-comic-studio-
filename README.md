@@ -24,6 +24,7 @@ Use `pnpm build:renderer` to compile the demo for production. The root `package.
 - `projects/demo/assets/background.svg`: text-based placeholder asset referenced by the fixture.
 - `packages/runtime`: pure narrative engine (`@ics/runtime`, ICS-002) with injectable clock, interactions, timers, checkpoints and restore. No React, DOM or external services.
 - `packages/interactions`: reader input (`@ics/interactions`, ICS-004): click zones, keys, text, choices, pause handling; see `docs/08-interaction-system.md`. Demo: `pnpm dev:interactions`; e2e: `pnpm test:e2e` (Playwright/Chromium).
+- `packages/animation`: keyframe animation engine (`@ics/animation`, ICS-005): pure evaluators, controller bound to the runtime, visual projection; see `docs/09-animation-system.md`. Demo: `pnpm dev:animation` (`apps/animation-demo`, `projects/animation-demo`).
 - `packages/renderer`: shared React composition renderer (`@ics/renderer`, ICS-003), pure geometry utilities, safe text interpolation, asset resolver contract, and optional runtime adapter.
 - `apps/renderer-demo`: independent Vite app for exercising composition and runtime updates; see [`docs/07-visual-renderer.md`](docs/07-visual-renderer.md).
 - `projects/renderer-demo`: validated demo project and original schematic SVG assets.
@@ -55,3 +56,5 @@ Y luego para probar interfaz renderizado:
 & "$env:LOCALAPPDATA\ics-tools\corepack.cmd" pnpm --filter renderer-demo dev
  E interfaz interacciones:
 & "$env:LOCALAPPDATA\ics-tools\node_modules\.bin\corepack.cmd" pnpm --filter interactions-demo dev
+ E interfaz animaciones:
+& "$env:LOCALAPPDATA\ics-tools\node_modules\.bin\corepack.cmd" pnpm --filter animation-demo dev

@@ -14,7 +14,7 @@
 - `Clock`, `monotonicClock`, `FakeClock` para pruebas deterministas.
 - `evaluateCondition` y `resolveOperand`.
 
-Los snapshots están congelados. El motor emite comandos tipados (`scene.entered`, `scene.restored`, `animation.play`, `animation.cancel`, `animation.cancelTracks`, `audio.play/stop`, `runtime.paused`, `runtime.resumed`, `checkpoint.created`, `story.ended`) que el anfitrión ejecuta; el motor nunca los ejecuta él mismo. Los comandos están congelados en profundidad.
+Los snapshots están congelados. El motor emite comandos tipados (`scene.entered`, `scene.restored`, `animation.play`, `animation.cancel`, `animation.cancelTracks`, `audio.play/stop`, `runtime.paused`, `runtime.resumed`, `checkpoint.created`, `story.ended`) que el anfitrión ejecuta; el motor nunca los ejecuta él mismo. Los comandos están congelados en profundidad. `animation.play` incluye `atMs`: el `activePlayMs` en que arranca la reproducción (ICS-005, ver `docs/09-animation-system.md`).
 
 ## Semántica
 
