@@ -6,9 +6,13 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "dev:renderer": "corepack pnpm --filter renderer-demo dev",
-    "build:renderer": "corepack pnpm --filter renderer-demo build"
+    "build:renderer": "corepack pnpm --filter renderer-demo build",
+    "dev:interactions": "corepack pnpm --filter interactions-demo dev",
+    "build:interactions": "corepack pnpm --filter interactions-demo build",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/react": "19.1.8",
     "@types/react-dom": "19.1.2",
     "jsdom": "^26.1.0",

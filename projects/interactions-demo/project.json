@@ -1,0 +1,1014 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "interactions-demo",
+    "contentVersion": "1.0.0",
+    "title": "Microhistoria interactiva",
+    "stage": {
+      "width": 1280,
+      "height": 720
+    },
+    "entrySceneId": "intro",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": [
+        "project.json"
+      ],
+      "panels": [
+        "project.json"
+      ],
+      "scenes": [
+        "project.json"
+      ],
+      "animations": [
+        "project.json"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "background",
+      "kind": "image",
+      "path": "assets/background.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "bubble",
+      "kind": "image",
+      "path": "assets/bubble.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "door",
+      "kind": "image",
+      "path": "assets/door.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "key",
+      "kind": "image",
+      "path": "assets/key.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card-a",
+      "kind": "image",
+      "path": "assets/card-a.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card-b",
+      "kind": "image",
+      "path": "assets/card-b.svg",
+      "mime": "image/svg+xml"
+    }
+  ],
+  "variables": [
+    {
+      "id": "name",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "hasKey",
+      "type": "boolean",
+      "initial": false
+    },
+    {
+      "id": "hint",
+      "type": "string",
+      "initial": "Busca algo útil en la habitación."
+    },
+    {
+      "id": "speed",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "ending",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "lastHit",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "hits",
+      "type": "number",
+      "initial": 0
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-one",
+      "title": "La puerta",
+      "sceneIds": [
+        "intro",
+        "ask-name",
+        "greeting",
+        "room",
+        "reflex",
+        "decision",
+        "ending-brave",
+        "ending-careful"
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "intro-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Era una noche tranquila en el estudio...",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "name-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Antes de empezar, dime tu nombre.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "greeting-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Hola, {{name}}. Bienvenido al estudio.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "room-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        },
+        {
+          "id": "door-layer",
+          "assetId": "door",
+          "rect": {
+            "x": 860,
+            "y": 200,
+            "width": 220,
+            "height": 400
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 1
+        },
+        {
+          "id": "key-layer",
+          "assetId": "key",
+          "rect": {
+            "x": 200,
+            "y": 480,
+            "width": 90,
+            "height": 60
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 2
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{hint}}",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "reflex-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "¡Rápido! Pulsa Espacio.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "decision-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}}, reflejos: {{speed}}. ¿Qué haces?",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "brave-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}} abrió la puerta de golpe (reflejos: {{speed}}).",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "careful-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}} esperó con calma (reflejos: {{speed}}).",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "instances": [
+        {
+          "id": "intro-view",
+          "panelId": "intro-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "go-ask-name",
+          "trigger": {
+            "type": "advance"
+          },
+          "once": true,
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ask-name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask-name",
+      "instances": [
+        {
+          "id": "ask-name-view",
+          "panelId": "name-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "name-entry",
+          "type": "text",
+          "prompt": "¿Cómo te llamas?",
+          "maxLength": 12,
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "save-name",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "name-entry"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "name",
+              "value": {
+                "kind": "eventField",
+                "field": "value"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "greeting"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greeting",
+      "instances": [
+        {
+          "id": "greeting-view",
+          "panelId": "greeting-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "go-room",
+          "trigger": {
+            "type": "advance"
+          },
+          "once": true,
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "room"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "room",
+      "instances": [
+        {
+          "id": "room-view",
+          "panelId": "room-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "take-key",
+          "type": "click",
+          "instanceId": "room-view",
+          "zone": {
+            "x": 190,
+            "y": 470,
+            "width": 110,
+            "height": 80
+          },
+          "label": "Coger la llave",
+          "initiallyEnabled": true
+        },
+        {
+          "id": "door",
+          "type": "click",
+          "instanceId": "room-view",
+          "zone": {
+            "x": 860,
+            "y": 200,
+            "width": 220,
+            "height": 400
+          },
+          "label": "Abrir la puerta",
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "pick-key",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "take-key"
+          },
+          "actions": [
+            {
+              "type": "layer.patch",
+              "instanceId": "room-view",
+              "layerId": "key-layer",
+              "patch": {
+                "visible": false
+              }
+            },
+            {
+              "type": "variable.set",
+              "variableId": "hasKey",
+              "value": {
+                "kind": "literal",
+                "value": true
+              }
+            },
+            {
+              "type": "variable.set",
+              "variableId": "hint",
+              "value": {
+                "kind": "literal",
+                "value": "Tienes la llave. Prueba la puerta."
+              }
+            }
+          ]
+        },
+        {
+          "id": "try-door",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "door"
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "kind": "variable",
+              "id": "hasKey"
+            },
+            "right": {
+              "kind": "literal",
+              "value": true
+            }
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "reflex"
+            }
+          ],
+          "otherwise": [
+            {
+              "type": "variable.set",
+              "variableId": "hint",
+              "value": {
+                "kind": "literal",
+                "value": "La puerta está cerrada. Necesitas una llave."
+              }
+            },
+            {
+              "type": "interaction.enable",
+              "interactionId": "door"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reflex",
+      "instances": [
+        {
+          "id": "reflex-view",
+          "panelId": "reflex-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "react",
+          "type": "key",
+          "code": "Space",
+          "label": "Pulsa Espacio",
+          "timeoutMs": 3000,
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "fast",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "react"
+          },
+          "when": {
+            "op": "all",
+            "items": [
+              {
+                "op": "eq",
+                "left": {
+                  "kind": "eventField",
+                  "field": "outcome"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": "success"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "kind": "eventField",
+                  "field": "reactionMs"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": 1500
+                }
+              }
+            ]
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "speed",
+              "value": {
+                "kind": "literal",
+                "value": "rápidos"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "decision"
+            }
+          ]
+        },
+        {
+          "id": "slow",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "react"
+          },
+          "when": {
+            "op": "all",
+            "items": [
+              {
+                "op": "eq",
+                "left": {
+                  "kind": "eventField",
+                  "field": "outcome"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": "success"
+                }
+              },
+              {
+                "op": "gte",
+                "left": {
+                  "kind": "eventField",
+                  "field": "reactionMs"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": 1500
+                }
+              }
+            ]
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "speed",
+              "value": {
+                "kind": "literal",
+                "value": "lentos"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "decision"
+            }
+          ]
+        },
+        {
+          "id": "late",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "react"
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "kind": "eventField",
+              "field": "outcome"
+            },
+            "right": {
+              "kind": "literal",
+              "value": "timeout"
+            }
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "speed",
+              "value": {
+                "kind": "literal",
+                "value": "agotados"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "decision"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decision",
+      "instances": [
+        {
+          "id": "decision-view",
+          "panelId": "decision-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "route",
+          "type": "choice",
+          "prompt": "¿Qué haces?",
+          "options": [
+            {
+              "id": "brave",
+              "label": "Abrir de golpe"
+            },
+            {
+              "id": "careful",
+              "label": "Esperar"
+            }
+          ],
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "route-result",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "route"
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "kind": "eventField",
+              "field": "value"
+            },
+            "right": {
+              "kind": "literal",
+              "value": "brave"
+            }
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-brave"
+            }
+          ],
+          "otherwise": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-careful"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-brave",
+      "instances": [
+        {
+          "id": "ending-brave-view",
+          "panelId": "brave-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-brave",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "ending",
+              "value": {
+                "kind": "literal",
+                "value": "brave"
+              }
+            },
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-careful",
+      "instances": [
+        {
+          "id": "ending-careful-view",
+          "panelId": "careful-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-careful",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "ending",
+              "value": {
+                "kind": "literal",
+                "value": "careful"
+              }
+            },
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}
