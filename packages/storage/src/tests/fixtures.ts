@@ -4,6 +4,7 @@ import { validateProject, type SaveGame } from "@ics/schema";
 import projectData from "../../../../projects/storage-demo/project.json";
 import { MemoryStorageAdapter } from "../adapters/memory-adapter.js";
 import { SaveManager } from "../core/save-manager.js";
+import type { StorageAdapter } from "../types.js";
 import { createSemanticValidator } from "../integration/runtime-save-adapter.js";
 
 export const project = (() => {
@@ -54,7 +55,7 @@ export function playTo(rig: Rig, stage: Stage, name = "Ana"): void {
   submit(rig, "route", { value: "brave" });
 }
 
-export function newManager(adapter = new MemoryStorageAdapter(), extra: Partial<ConstructorParameters<typeof SaveManager>[0]> = {}) {
+export function newManager(adapter: StorageAdapter = new MemoryStorageAdapter(), extra: Partial<ConstructorParameters<typeof SaveManager>[0]> = {}) {
   let counter = 0;
   let time = Date.UTC(2026, 0, 1);
   const manager = new SaveManager({

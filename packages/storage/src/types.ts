@@ -43,7 +43,8 @@ export interface StorageAdapter {
   updateSave(projectId: string, saveId: string, input: UpdateSaveInput): Promise<StorageResult<StoredSave>>;
   renameSave(projectId: string, saveId: string, displayName: string, expectedRevision?: number): Promise<StorageResult<StoredSave>>;
   touchSave(projectId: string, saveId: string, lastPlayedAt: string): Promise<StorageResult<StoredSave>>;
-  deleteSave(projectId: string, saveId: string): Promise<StorageResult<boolean>>;
+  /** With `expectedRevision`, a record whose revision differs is kept and a `conflict` is returned. */
+  deleteSave(projectId: string, saveId: string, expectedRevision?: number): Promise<StorageResult<boolean>>;
   getPreferences(): Promise<StorageResult<Preferences>>;
   updatePreferences(patch: PreferencesPatch): Promise<StorageResult<Preferences>>;
   resetPreferences(): Promise<StorageResult<Preferences>>;

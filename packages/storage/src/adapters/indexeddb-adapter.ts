@@ -162,9 +162,13 @@ export class IndexedDBStorageAdapter implements StorageAdapter {
     return this.mutate(projectId, saveId, (record) => buildTouch(record, lastPlayedAt));
   }
 
-  async deleteSave(projectId: string, saveId: string): Promise<StorageResult<boolean>> {
+  async deleteSave(projectId: string, saveId: string, expectedRevision?: number): Promise<StorageResult<boolean>> {
     return this.tx(async () => {
-      const existed = (await this.saves.get([projectId, saveId])) !== undefined;
+      const raw = await this.saves.get([projectId, saveId]);
+      const existed = raw !== undefined;
+      if (existed && expectedRevision !== undefined && (raw as { revision?: unknown }).revision !== expectedRevision) {
+        return fail("conflict", "The save changed since it was last seen; it was not deleted.");
+      }
       if (existed) await this.saves.delete([projectId, saveId]);
       return ok(existed);
     });

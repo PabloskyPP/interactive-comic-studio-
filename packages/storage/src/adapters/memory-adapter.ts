@@ -117,9 +117,13 @@ export class MemoryStorageAdapter implements StorageAdapter {
     return this.mutate(projectId, saveId, (record) => buildTouch(record, lastPlayedAt));
   }
 
-  async deleteSave(projectId: string, saveId: string): Promise<StorageResult<boolean>> {
+  async deleteSave(projectId: string, saveId: string, expectedRevision?: number): Promise<StorageResult<boolean>> {
     const g = this.guard();
     if (!g.ok) return g;
+    const raw = this.store.saves.get(keyOf(projectId, saveId));
+    if (raw !== undefined && expectedRevision !== undefined && (raw as { revision?: unknown }).revision !== expectedRevision) {
+      return fail("conflict", "The save changed since it was last seen; it was not deleted.");
+    }
     return ok(this.store.saves.delete(keyOf(projectId, saveId)));
   }
 

@@ -22,6 +22,8 @@ export type SaveState = {
   lastConfirmedAt: string | undefined;
   /** Writes captured from the runtime and not yet confirmed. */
   pendingWrites: number;
+  /** Revision found in storage when a write hit a conflict; confirm it via `saveManual({ overwriteRevision })`. */
+  remoteRevision: number | undefined;
   /** Most recent failure, if any (code and message only; never save contents). */
   error: { code: string; message: string; recoverable: boolean } | undefined;
 };
@@ -51,7 +53,12 @@ type WriteJob = {
   checkpoint: Checkpoint;
   kind: SaveKind;
   capturedAt: string;
-  overwrite: boolean;
+  /** Explicitly confirmed remote revision that this write may replace after a conflict. */
+  overwriteRevision: number | undefined;
+  /** Monotonic per save: a job older than a confirmed one is never applied. */
+  seq: number;
+  /** Delete generation of the save when captured; a delete invalidates earlier jobs. */
+  generation: number;
 };
 
 export class SaveManager {
@@ -71,6 +78,7 @@ export class SaveManager {
     revision: undefined,
     lastConfirmedAt: undefined,
     pendingWrites: 0,
+    remoteRevision: undefined,
     error: undefined,
   };
   private readonly listeners = new Set<() => void>();
@@ -78,10 +86,17 @@ export class SaveManager {
   /** Stored revision and createdAt per save, advanced only by confirmed transactions. */
   private readonly known = new Map<string, { revision: number; createdAt: string }>();
   private readonly queues = new Map<string, Promise<unknown>>();
-  /** Saves deleted by this manager: late writes for them are dropped instead of recreating them. */
+  /** Saves being deleted or deleted by this manager: late writes for them are dropped instead of recreating them. */
   private readonly deleted = new Set<string>();
+  private readonly generations = new Map<string, number>();
+  private readonly latestSeq = new Map<string, number>();
+  private readonly confirmedSeq = new Map<string, number>();
+  private readonly pending = new Map<string, number>();
+  private readonly failed = new Map<string, { job: WriteJob; error: StorageError }>();
+  /** Identifies the most recent load/slot selection; older loads resolve as cancelled. */
+  private contextToken = 0;
+  private activeEngine: NarrativeEngine | undefined;
   private readonly attached = new Map<NarrativeEngine, { count: number; off: () => void }>();
-  private lastFailed: WriteJob | undefined;
   private slotCounter = 0;
   private disposed = false;
 
@@ -105,7 +120,9 @@ export class SaveManager {
     return () => this.listeners.delete(listener);
   };
 
+  /** After dispose the manager is inert: late completions never touch observable state. */
   private setState(patch: Partial<SaveState>): void {
+    if (this.disposed) return;
     this.state = { ...this.state, ...patch };
     for (const listener of [...this.listeners]) listener();
   }
@@ -121,9 +138,14 @@ export class SaveManager {
     return "error";
   }
 
-  private reportError(error: StorageError): void {
+  private isActive(saveId: string): boolean {
+    return this.slot?.saveId === saveId;
+  }
+
+  private reportError(error: StorageError, remoteRevision?: number): void {
     this.setState({
       status: this.statusFor(error),
+      remoteRevision,
       error: { code: error.code, message: error.message, recoverable: error.recoverable },
     });
   }
@@ -163,8 +185,18 @@ export class SaveManager {
     if (!name.success) return fail("invalid", "The display name is invalid.");
     const saveId = this.generateId();
     this.deleted.delete(saveId);
+    this.contextToken += 1;
     this.slot = { saveId, displayName: name.data, runId: undefined };
-    this.setState({ activeSaveId: saveId, activeDisplayName: name.data, draft: true, revision: undefined, status: "idle", error: undefined });
+    this.setState({
+      activeSaveId: saveId,
+      activeDisplayName: name.data,
+      draft: true,
+      revision: undefined,
+      status: "idle",
+      pendingWrites: 0,
+      remoteRevision: undefined,
+      error: undefined,
+    });
     return ok({ saveId, displayName: name.data });
   }
 
@@ -181,8 +213,10 @@ export class SaveManager {
 
   // ------------------------------------------------------------------ writing
 
-  private captureJob(engine: NarrativeEngine, checkpoint: Checkpoint, kind: SaveKind, overwrite: boolean): WriteJob {
+  private captureJob(engine: NarrativeEngine, checkpoint: Checkpoint, kind: SaveKind, overwriteRevision: number | undefined): WriteJob {
     const slot = this.bindSlot(engine.getSnapshot().runId);
+    const seq = (this.latestSeq.get(slot.saveId) ?? 0) + 1;
+    this.latestSeq.set(slot.saveId, seq);
     return {
       engine,
       saveId: slot.saveId,
@@ -190,40 +224,67 @@ export class SaveManager {
       checkpoint: structuredClone(checkpoint),
       kind,
       capturedAt: this.stamp(),
-      overwrite,
+      overwriteRevision,
+      seq,
+      generation: this.generations.get(slot.saveId) ?? 0,
     };
   }
 
+  private adjustPending(saveId: string, delta: number): void {
+    const next = Math.max(0, (this.pending.get(saveId) ?? 0) + delta);
+    if (next === 0) this.pending.delete(saveId);
+    else this.pending.set(saveId, next);
+    if (!this.isActive(saveId)) return;
+    this.setState(delta > 0 ? { pendingWrites: next, status: "saving", error: undefined, remoteRevision: undefined } : { pendingWrites: next });
+  }
+
   private submit(job: WriteJob): Promise<StorageResult<StoredSave>> {
-    this.setState({ status: "saving", pendingWrites: this.state.pendingWrites + 1, error: undefined });
-    return this.enqueue(job.saveId, () => this.write(job)).finally(() => {
-      this.setState({ pendingWrites: this.state.pendingWrites - 1 });
-    });
+    this.adjustPending(job.saveId, 1);
+    return this.enqueue(job.saveId, () => this.write(job)).finally(() => this.adjustPending(job.saveId, -1));
+  }
+
+  /** A job is obsolete if its save was deleted since capture or a newer write is already confirmed. */
+  private obsolete(job: WriteJob): StorageError | undefined {
+    if (this.deleted.has(job.saveId) || (this.generations.get(job.saveId) ?? 0) !== job.generation) {
+      return new StorageError("cancelled", "The save was deleted; the pending write was dropped.");
+    }
+    if (job.seq <= (this.confirmedSeq.get(job.saveId) ?? 0)) {
+      return new StorageError("cancelled", "A newer write for this save is already confirmed; the stale write was dropped.");
+    }
+    return undefined;
   }
 
   private async write(job: WriteJob): Promise<StorageResult<StoredSave>> {
-    if (this.deleted.has(job.saveId)) return fail("cancelled", "The save was deleted; the pending write was dropped.");
+    const early = this.obsolete(job);
+    if (early) return { ok: false, error: early };
     let result = await this.attempt(job);
-    if (!result.ok && result.error.code === "conflict" && job.overwrite) {
+    let remoteRevision: number | undefined;
+    if (!result.ok && result.error.code === "conflict") {
       const current = await this.adapter.getSave(this.projectId, job.saveId);
       if (current.ok) {
-        this.known.set(job.saveId, { revision: current.value.metadata.revision, createdAt: current.value.metadata.createdAt });
-        result = await this.attempt(job);
+        remoteRevision = current.value.metadata.revision;
+        // Replacing someone else's progress needs the reader to have confirmed exactly this revision.
+        if (job.overwriteRevision === remoteRevision) {
+          this.known.set(job.saveId, { revision: remoteRevision, createdAt: current.value.metadata.createdAt });
+          result = await this.attempt(job);
+        }
       }
     }
-    if (this.disposed && !result.ok) return result;
     if (result.ok) {
-      this.lastFailed = this.lastFailed?.saveId === job.saveId ? undefined : this.lastFailed;
       const { metadata } = result.value;
       this.known.set(job.saveId, { revision: metadata.revision, createdAt: metadata.createdAt });
-      if (this.slot?.saveId === job.saveId) {
-        this.setState({ revision: metadata.revision, draft: false });
+      this.confirmedSeq.set(job.saveId, Math.max(job.seq, this.confirmedSeq.get(job.saveId) ?? 0));
+      const failed = this.failed.get(job.saveId);
+      if (failed && failed.job.seq <= job.seq) this.failed.delete(job.saveId);
+      if (this.isActive(job.saveId)) {
+        this.setState({ revision: metadata.revision, draft: false, lastConfirmedAt: metadata.updatedAt, remoteRevision: undefined });
+        if ((this.pending.get(job.saveId) ?? 0) <= 1) this.setState({ status: "saved", error: undefined });
       }
-      if (this.state.pendingWrites <= 1) this.setState({ status: "saved", error: undefined, lastConfirmedAt: metadata.updatedAt });
-      else this.setState({ lastConfirmedAt: metadata.updatedAt });
     } else if (result.error.code !== "cancelled") {
-      this.lastFailed = job;
-      this.reportError(result.error);
+      const previous = this.failed.get(job.saveId);
+      if (!previous || previous.job.seq <= job.seq) this.failed.set(job.saveId, { job, error: result.error });
+      // Only the selected save's observable state reflects its own failures.
+      if (this.isActive(job.saveId)) this.reportError(result.error, remoteRevision);
     }
     return result;
   }
@@ -244,26 +305,31 @@ export class SaveManager {
   /**
    * Manual save. `createCheckpoint()` is the authority: when the runtime is not stable nothing is
    * written and the previous save stays as it was. Must not be called from a runtime listener.
+   * After a `conflict`, `state.remoteRevision` holds the stored revision; replacing it requires
+   * calling again with `overwriteRevision` set to that exact value.
    */
-  async saveManual(engine: NarrativeEngine, options: { overwrite?: boolean } = {}): Promise<StorageResult<StoredSave>> {
+  async saveManual(engine: NarrativeEngine, options: { overwriteRevision?: number } = {}): Promise<StorageResult<StoredSave>> {
     const created = engine.createCheckpoint();
     if (!created.ok) {
       const error = new StorageError("unstable", "Cannot save right now: " + created.reason);
       this.reportError(error);
       return { ok: false, error };
     }
-    return this.submit(this.captureJob(engine, created.checkpoint, "manual", options.overwrite ?? false));
+    return this.submit(this.captureJob(engine, created.checkpoint, "manual", options.overwriteRevision));
   }
 
   /** Subscribes to `checkpoint.created`. Install before `engine.start()`. Idempotent per engine (StrictMode safe). */
   attachEngine(engine: NarrativeEngine): () => void {
     let entry = this.attached.get(engine);
+    this.activeEngine = engine;
     if (entry) entry.count += 1;
     else {
       const off = engine.onCommand((command) => {
         if (command.type !== "checkpoint.created" || this.disposed) return;
+        // A superseded engine (replaced by loadSave/attachEngine on another one) must not hijack the active slot.
+        if (this.activeEngine !== undefined && this.activeEngine !== engine) return;
         // Synchronous capture only; the write itself runs asynchronously and never re-enters the engine.
-        void this.submit(this.captureJob(engine, command.checkpoint, "automatic", false));
+        void this.submit(this.captureJob(engine, command.checkpoint, "automatic", undefined));
       });
       entry = { count: 1, off };
       this.attached.set(engine, entry);
@@ -278,30 +344,61 @@ export class SaveManager {
       if (current.count <= 0) {
         current.off();
         this.attached.delete(engine);
+        if (this.activeEngine === engine) this.activeEngine = undefined;
       }
     };
   }
 
-  /** Retries the last failed write when the failure was environmental (quota, unavailable...). */
-  async retry(): Promise<StorageResult<StoredSave>> {
-    const job = this.lastFailed;
-    if (!job) return fail("not-found", "There is no failed write to retry.");
-    if (this.state.error && !this.state.error.recoverable && this.state.error.code !== "conflict") {
-      return fail("invalid", "The last failure cannot be retried.");
+  /** Saves whose last write failed and has not been superseded or confirmed since. */
+  getFailedSaveIds(): string[] {
+    return [...this.failed.keys()];
+  }
+
+  /**
+   * Retries the last failed write of a save (default: the active one) when the failure was
+   * environmental. A retry is invalidated once a newer checkpoint exists for that save, and it is
+   * always checked against the stored revision like any other write.
+   */
+  async retry(saveId: string | undefined = this.slot?.saveId): Promise<StorageResult<StoredSave>> {
+    const entry = saveId === undefined ? undefined : this.failed.get(saveId);
+    if (!entry || saveId === undefined) return fail("not-found", "There is no failed write to retry.");
+    if (!entry.error.recoverable && entry.error.code !== "conflict") return fail("invalid", "The last failure cannot be retried.");
+    if (entry.job.seq !== this.latestSeq.get(saveId)) {
+      this.failed.delete(saveId);
+      return fail("cancelled", "A newer checkpoint exists for this save; the stale retry was invalidated.");
     }
-    return this.submit(job);
+    return this.submit(entry.job);
   }
 
   // ------------------------------------------------------------------ loading
 
   /**
    * Restores a stored save into the given engine via `engine.restoreSaveGame`. A failed restore
-   * leaves both the engine and the active slot untouched. Must not be called from a runtime listener.
+   * leaves both the engine and the active slot untouched. A load that was superseded (another load,
+   * a new slot, a restart of the engine, a delete or dispose while it was pending) resolves as
+   * `cancelled` and changes nothing. Must not be called from a runtime listener.
    */
   async loadSave(engine: NarrativeEngine, saveId: string): Promise<StorageResult<StoredSave>> {
-    this.setState({ status: "loading", error: undefined });
+    this.contextToken += 1;
+    const token = this.contextToken;
+    const runId = engine.getSnapshot().runId;
+    const generation = this.generations.get(saveId) ?? 0;
+    const cancelled = (): StorageResult<StoredSave> => {
+      // Only the newest operation owns the observable status.
+      if (token === this.contextToken && this.state.status === "loading") this.setState({ status: "idle" });
+      return fail("cancelled", "The load was superseded by a more recent operation.");
+    };
+    const superseded = () =>
+      this.disposed ||
+      token !== this.contextToken ||
+      engine.getSnapshot().runId !== runId ||
+      (this.generations.get(saveId) ?? 0) !== generation ||
+      this.deleted.has(saveId);
+    this.setState({ status: "loading", error: undefined, remoteRevision: undefined });
     await this.queues.get(saveId);
+    if (superseded()) return cancelled();
     const stored = await this.adapter.getSave(this.projectId, saveId);
+    if (superseded()) return cancelled();
     const failWith = (error: StorageError): StorageResult<StoredSave> => {
       this.reportError(error);
       return { ok: false, error };
@@ -309,13 +406,14 @@ export class SaveManager {
     if (!stored.ok) return failWith(stored.error);
     const compatibility = checkCompatibility(stored.value.save, this.target());
     if (!compatibility.compatible) return failWith(new StorageError("incompatible", compatibility.reason));
+    // No await between the last check and the restore: nothing can interleave.
     const restored = engine.restoreSaveGame(stored.value.save);
     if (!restored.ok) {
       return failWith(new StorageError("restore-failed", "The save could not be restored: " + restored.reason, { details: restored.details }));
     }
     const { metadata } = stored.value;
-    this.deleted.delete(saveId);
     this.known.set(saveId, { revision: metadata.revision, createdAt: metadata.createdAt });
+    this.activeEngine = engine;
     this.slot = { saveId, displayName: metadata.displayName, runId: engine.getSnapshot().runId };
     this.setState({
       status: "idle",
@@ -324,6 +422,8 @@ export class SaveManager {
       draft: false,
       revision: metadata.revision,
       lastConfirmedAt: metadata.updatedAt,
+      pendingWrites: this.pending.get(saveId) ?? 0,
+      remoteRevision: undefined,
       error: undefined,
     });
     // Best effort and revision-neutral: a failure here never affects the loaded story.
@@ -350,34 +450,74 @@ export class SaveManager {
     );
   }
 
-  async renameSave(saveId: string, displayName: string): Promise<StorageResult<StoredSave>> {
-    const result = await this.enqueue(saveId, () => this.adapter.renameSave(this.projectId, saveId, displayName));
+  /**
+   * Renames with a revision check. The revision used is `options.expectedRevision` (what the reader
+   * saw in the list) or else the one this manager loaded/saved. The new revision is adopted as the
+   * known one only when it follows exactly the revision this manager already knew; otherwise a
+   * metadata change never hides progress written elsewhere. A draft slot is renamed locally and
+   * reports `not-found` because nothing is stored yet.
+   */
+  async renameSave(saveId: string, displayName: string, options: { expectedRevision?: number } = {}): Promise<StorageResult<StoredSave>> {
+    const name = DisplayNameSchema.safeParse(displayName);
+    if (!name.success) return fail("invalid", "The display name is invalid.");
+    if (this.slot?.saveId === saveId && this.state.draft && !this.known.has(saveId)) {
+      this.slot.displayName = name.data;
+      this.setState({ activeDisplayName: name.data });
+      return fail("not-found", "The slot has no stored save yet; the draft name was updated.");
+    }
+    const result = await this.enqueue(saveId, async () => {
+      const known = this.known.get(saveId);
+      let expected = options.expectedRevision ?? known?.revision;
+      if (expected === undefined) {
+        const current = await this.adapter.getSave(this.projectId, saveId);
+        if (!current.ok) return current;
+        expected = current.value.metadata.revision;
+      }
+      const renamed = await this.adapter.renameSave(this.projectId, saveId, name.data, expected);
+      if (renamed.ok && known && known.revision === expected) {
+        this.known.set(saveId, { revision: renamed.value.metadata.revision, createdAt: renamed.value.metadata.createdAt });
+      }
+      return renamed;
+    });
     if (!result.ok) {
       this.reportError(result.error);
       return result;
     }
-    const { metadata } = result.value;
-    this.known.set(saveId, { revision: metadata.revision, createdAt: metadata.createdAt });
-    if (this.slot?.saveId === saveId) {
-      this.slot.displayName = metadata.displayName;
-      this.setState({ activeDisplayName: metadata.displayName, revision: metadata.revision });
+    if (this.isActive(saveId)) {
+      this.slot!.displayName = result.value.metadata.displayName;
+      const known = this.known.get(saveId);
+      this.setState({ activeDisplayName: result.value.metadata.displayName, ...(known ? { revision: known.revision } : {}) });
     }
     return result;
   }
 
-  /** Deleting drops any write still pending for that save; it can never be recreated by a late write. */
-  async deleteSave(saveId: string): Promise<StorageResult<boolean>> {
+  /**
+   * Deleting drops any write still pending for that save; it can never be recreated by a late write.
+   * The delete is checked against `options.expectedRevision` (what the reader saw), else the known
+   * revision, else the current one, so progress saved elsewhere after that is never destroyed silently.
+   */
+  async deleteSave(saveId: string, options: { expectedRevision?: number } = {}): Promise<StorageResult<boolean>> {
     this.deleted.add(saveId);
-    const result = await this.enqueue(saveId, () => this.adapter.deleteSave(this.projectId, saveId));
+    this.generations.set(saveId, (this.generations.get(saveId) ?? 0) + 1);
+    const result = await this.enqueue(saveId, async () => {
+      let expected = options.expectedRevision ?? this.known.get(saveId)?.revision;
+      if (expected === undefined) {
+        const current = await this.adapter.getSave(this.projectId, saveId);
+        if (!current.ok) return current.error.code === "not-found" ? ok(false) : current;
+        expected = current.value.metadata.revision;
+      }
+      return this.adapter.deleteSave(this.projectId, saveId, expected);
+    });
     if (!result.ok) {
       this.deleted.delete(saveId);
       this.reportError(result.error);
       return result;
     }
     this.known.delete(saveId);
-    if (this.slot?.saveId === saveId) {
+    this.failed.delete(saveId);
+    if (this.isActive(saveId)) {
       this.slot = undefined;
-      this.setState({ activeSaveId: undefined, activeDisplayName: undefined, draft: false, revision: undefined, status: "idle" });
+      this.setState({ activeSaveId: undefined, activeDisplayName: undefined, draft: false, revision: undefined, status: "idle", pendingWrites: 0, remoteRevision: undefined });
     }
     return result;
   }
@@ -436,43 +576,47 @@ export class SaveManager {
 
   /**
    * Imports untrusted text. On an identity collision the default is to import as a copy; replacing
-   * requires `onConflict: "replace"` plus the `expectedRevision` the reader confirmed. The existing
-   * save is untouched if anything fails. The imported save is never bound to a running engine.
+   * requires `onConflict: "replace"` plus the `expectedRevision` the reader confirmed, and is refused
+   * for the active save or any save with writes pending (its running story and pending writes would
+   * otherwise be invalidated silently). Import never touches the observable state, the active slot
+   * or the revisions this manager knows, and the imported save is never bound to a running engine.
    */
   async importSave(
     text: string,
     options: { onConflict?: ImportConflictPolicy; expectedRevision?: number } = {},
   ): Promise<StorageResult<ImportOutcome>> {
     const checked = this.checkImport(text);
-    if (!checked.ok) {
-      this.reportError(checked.error);
-      return checked;
-    }
+    if (!checked.ok) return checked;
     const { save, displayName } = checked.value;
     const policy = options.onConflict ?? "copy";
     const existing = await this.adapter.getSave(this.projectId, save.saveId);
     if (!existing.ok && existing.error.code !== "not-found") return existing;
 
     if (!existing.ok) {
-      this.deleted.delete(save.saveId);
+      // Never resurrect a save this manager is deleting or has deleted.
+      if (this.deleted.has(save.saveId)) return fail("conflict", "A save with this identity is being deleted; try again later.");
       const created = await this.adapter.createSave({ save, displayName, saveKind: "manual" });
       return created.ok ? ok({ stored: created.value, outcome: "created" }) : created;
     }
     if (policy === "cancel") return fail("cancelled", "Import cancelled; a save with this identity already exists.");
     if (policy === "replace") {
       if (options.expectedRevision === undefined) return fail("invalid", "Replacing requires the confirmed revision.");
-      this.deleted.delete(save.saveId);
+      const busy = () => this.isActive(save.saveId) || (this.pending.get(save.saveId) ?? 0) > 0;
+      const refusal = () => fail("conflict", "The save is active or has pending writes and cannot be replaced by an import.");
+      if (busy()) return refusal();
       const replaced = await this.enqueue(save.saveId, async () => {
-        const result = await this.adapter.updateSave(this.projectId, save.saveId, {
+        if (busy()) return refusal();
+        return this.adapter.updateSave(this.projectId, save.saveId, {
           expectedRevision: options.expectedRevision!,
           // createdAt is invariant for a save identity.
           save: { ...save, createdAt: existing.value.metadata.createdAt },
           saveKind: "manual",
         });
-        if (result.ok) this.known.set(save.saveId, { revision: result.value.metadata.revision, createdAt: result.value.metadata.createdAt });
-        return result;
       });
-      return replaced.ok ? ok({ stored: replaced.value, outcome: "replaced" }) : replaced;
+      if (!replaced.ok) return replaced;
+      // The replaced revision is deliberately not adopted: a later load re-reads it.
+      this.known.delete(save.saveId);
+      return ok({ stored: replaced.value, outcome: "replaced" as const });
     }
     const copyName = displayName.slice(0, 70) + " (copy)";
     const copy = await this.adapter.createSave({ save: { ...save, saveId: this.generateId() }, displayName: copyName, saveKind: "manual" });
@@ -487,6 +631,8 @@ export class SaveManager {
    */
   dispose(): void {
     this.disposed = true;
+    this.contextToken += 1;
+    this.activeEngine = undefined;
     for (const entry of this.attached.values()) entry.off();
     this.attached.clear();
   }
