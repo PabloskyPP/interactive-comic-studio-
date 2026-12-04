@@ -1,6 +1,16 @@
 export * from "./errors.js";
 export * from "./schemas.js";
-export type { CreateSaveInput, SaveListing, StorageAdapter, UpdateSaveInput } from "./types.js";
+export type {
+  CreateSaveInput,
+  Preferences,
+  PreferencesPatch,
+  SaveKind,
+  SaveListing,
+  SaveMetadata,
+  StorageAdapter,
+  StoredSave,
+  UpdateSaveInput,
+} from "./types.js";
 export { MemoryStorageAdapter, MemoryStore } from "./adapters/memory-adapter.js";
 export { DEFAULT_DB_NAME, IndexedDBStorageAdapter, type IndexedDBAdapterOptions } from "./adapters/indexeddb-adapter.js";
 export { checkCompatibility, validateSaveGame, type Compatibility, type CompatibilityTarget } from "./core/save-validation.js";

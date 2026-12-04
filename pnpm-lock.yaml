@@ -105,6 +105,37 @@ importers:
         specifier: 6.4.4
         version: 6.4.4
 
+  apps/storage-demo:
+    dependencies:
+      '@ics/animation':
+        specifier: workspace:*
+        version: link:../../packages/animation
+      '@ics/interactions':
+        specifier: workspace:*
+        version: link:../../packages/interactions
+      '@ics/renderer':
+        specifier: workspace:*
+        version: link:../../packages/renderer
+      '@ics/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@ics/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@ics/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
+    devDependencies:
+      vite:
+        specifier: 6.4.4
+        version: 6.4.4
+
   packages/animation:
     dependencies:
       '@ics/interactions':
