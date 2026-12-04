@@ -11,7 +11,9 @@
     "build:interactions": "corepack pnpm --filter interactions-demo build",
     "dev:animation": "corepack pnpm --filter animation-demo dev",
     "build:animation": "corepack pnpm --filter animation-demo build",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:storage": "corepack pnpm --filter storage-demo dev",
+    "build:storage": "corepack pnpm --filter storage-demo build"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

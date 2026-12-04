@@ -1,0 +1,23 @@
+{
+  "name": "storage-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4175 --strictPort"
+  },
+  "dependencies": {
+    "@ics/animation": "workspace:*",
+    "@ics/interactions": "workspace:*",
+    "@ics/renderer": "workspace:*",
+    "@ics/runtime": "workspace:*",
+    "@ics/schema": "workspace:*",
+    "@ics/storage": "workspace:*",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.4"
+  }
+}

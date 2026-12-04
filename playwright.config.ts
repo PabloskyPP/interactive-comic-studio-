@@ -36,5 +36,11 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
+    {
+      command: "corepack pnpm build:storage && corepack pnpm --filter storage-demo preview",
+      url: "http://localhost:4175",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
   ],
 });

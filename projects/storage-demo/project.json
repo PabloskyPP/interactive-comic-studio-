@@ -1,0 +1,1141 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "storage-demo",
+    "contentVersion": "1.0.0",
+    "title": "Microhistoria con partidas guardadas",
+    "stage": {
+      "width": 1280,
+      "height": 720
+    },
+    "entrySceneId": "intro",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": [
+        "project.json"
+      ],
+      "panels": [
+        "project.json"
+      ],
+      "scenes": [
+        "project.json"
+      ],
+      "animations": [
+        "project.json"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "background",
+      "kind": "image",
+      "path": "assets/background.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "bubble",
+      "kind": "image",
+      "path": "assets/bubble.svg",
+      "mime": "image/svg+xml"
+    },
+    {
+      "id": "card",
+      "kind": "image",
+      "path": "assets/card.svg",
+      "mime": "image/svg+xml"
+    }
+  ],
+  "variables": [
+    {
+      "id": "name",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "path",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "speed",
+      "type": "string",
+      "initial": ""
+    },
+    {
+      "id": "route",
+      "type": "string",
+      "initial": ""
+    }
+  ],
+  "chapters": [
+    {
+      "id": "chapter-one",
+      "title": "Partidas",
+      "sceneIds": [
+        "intro",
+        "ask-name",
+        "greeting",
+        "choice-one",
+        "reflex",
+        "animate",
+        "checkpoint-one",
+        "choice-two",
+        "checkpoint-two",
+        "ending-brave",
+        "ending-careful"
+      ]
+    }
+  ],
+  "panels": [
+    {
+      "id": "intro-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Bienvenido al estudio de guardado.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "ask-name-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Antes de empezar, dime tu nombre.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "greeting-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Hola, {{name}}. Vamos a probar las partidas.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "choice-one-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}}, ¿qué camino eliges?",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "reflex-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "¡Rápido! Pulsa Espacio.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "animate-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Reflejos: {{speed}}. Mira la tarjeta...",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-one-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Primer punto de guardado ({{path}}, {{speed}}).",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "choice-two-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}}, ¿cómo terminas?",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-two-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "Segundo punto de guardado (ruta {{route}}).",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "ending-brave-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}} terminó con valentía.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "ending-careful-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        {
+          "id": "bg-layer",
+          "assetId": "background",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": [
+        {
+          "id": "line",
+          "rect": {
+            "x": 80,
+            "y": 40,
+            "width": 760,
+            "height": 120
+          },
+          "text": "{{name}} terminó con calma.",
+          "backgroundAssetId": "bubble"
+        }
+      ]
+    },
+    {
+      "id": "card-panel",
+      "width": 200,
+      "height": 200,
+      "layers": [
+        {
+          "id": "card-layer",
+          "assetId": "card",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 200,
+            "height": 200
+          },
+          "opacity": 1,
+          "visible": true,
+          "zIndex": 0
+        }
+      ],
+      "bubbles": []
+    }
+  ],
+  "scenes": [
+    {
+      "id": "intro",
+      "instances": [
+        {
+          "id": "intro-view",
+          "panelId": "intro-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "go-ask-name",
+          "trigger": {
+            "type": "advance"
+          },
+          "once": true,
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ask-name"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ask-name",
+      "instances": [
+        {
+          "id": "ask-name-view",
+          "panelId": "ask-name-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "name-entry",
+          "type": "text",
+          "prompt": "¿Cómo te llamas?",
+          "maxLength": 12,
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "save-name",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "name-entry"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "name",
+              "value": {
+                "kind": "eventField",
+                "field": "value"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "greeting"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "greeting",
+      "instances": [
+        {
+          "id": "greeting-view",
+          "panelId": "greeting-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "go-choice-one",
+          "trigger": {
+            "type": "advance"
+          },
+          "once": true,
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "choice-one"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "choice-one",
+      "instances": [
+        {
+          "id": "choice-one-view",
+          "panelId": "choice-one-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "path",
+          "type": "choice",
+          "prompt": "¿Qué camino?",
+          "options": [
+            {
+              "id": "forest",
+              "label": "Bosque"
+            },
+            {
+              "id": "lake",
+              "label": "Lago"
+            }
+          ],
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "save-path",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "path"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "path",
+              "value": {
+                "kind": "eventField",
+                "field": "value"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "reflex"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reflex",
+      "instances": [
+        {
+          "id": "reflex-view",
+          "panelId": "reflex-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "react",
+          "type": "key",
+          "code": "Space",
+          "label": "Pulsa Espacio",
+          "timeoutMs": 3000,
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "fast",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "react"
+          },
+          "when": {
+            "op": "all",
+            "items": [
+              {
+                "op": "eq",
+                "left": {
+                  "kind": "eventField",
+                  "field": "outcome"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": "success"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "kind": "eventField",
+                  "field": "reactionMs"
+                },
+                "right": {
+                  "kind": "literal",
+                  "value": 1500
+                }
+              }
+            ]
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "speed",
+              "value": {
+                "kind": "literal",
+                "value": "rápidos"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "animate"
+            }
+          ],
+          "otherwise": [
+            {
+              "type": "variable.set",
+              "variableId": "speed",
+              "value": {
+                "kind": "literal",
+                "value": "lentos"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "animate"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "animate",
+      "instances": [
+        {
+          "id": "animate-view",
+          "panelId": "animate-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        },
+        {
+          "id": "animate-card",
+          "panelId": "card-panel",
+          "transform": {
+            "x": 100,
+            "y": 260,
+            "width": 200,
+            "height": 200,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 1,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "play",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "animation.play",
+              "clipId": "slide"
+            }
+          ]
+        },
+        {
+          "id": "done",
+          "trigger": {
+            "type": "animation.finished",
+            "clipId": "slide"
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "checkpoint-one"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-one",
+      "instances": [
+        {
+          "id": "checkpoint-one-view",
+          "panelId": "checkpoint-one-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "save-one",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "checkpoint.save"
+            }
+          ]
+        },
+        {
+          "id": "go-choice-two",
+          "trigger": {
+            "type": "advance"
+          },
+          "once": true,
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "choice-two"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "choice-two",
+      "instances": [
+        {
+          "id": "choice-two-view",
+          "panelId": "choice-two-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [
+        {
+          "id": "route",
+          "type": "choice",
+          "prompt": "¿Cómo terminas?",
+          "options": [
+            {
+              "id": "brave",
+              "label": "Con valentía"
+            },
+            {
+              "id": "careful",
+              "label": "Con calma"
+            }
+          ],
+          "initiallyEnabled": true
+        }
+      ],
+      "rules": [
+        {
+          "id": "save-route",
+          "trigger": {
+            "type": "interaction.result",
+            "interactionId": "route"
+          },
+          "actions": [
+            {
+              "type": "variable.set",
+              "variableId": "route",
+              "value": {
+                "kind": "eventField",
+                "field": "value"
+              }
+            },
+            {
+              "type": "scene.goto",
+              "sceneId": "checkpoint-two"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "checkpoint-two",
+      "instances": [
+        {
+          "id": "checkpoint-two-view",
+          "panelId": "checkpoint-two-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "save-two",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "checkpoint.save"
+            }
+          ]
+        },
+        {
+          "id": "finish",
+          "trigger": {
+            "type": "advance"
+          },
+          "when": {
+            "op": "eq",
+            "left": {
+              "kind": "variable",
+              "id": "route"
+            },
+            "right": {
+              "kind": "literal",
+              "value": "brave"
+            }
+          },
+          "actions": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-brave"
+            }
+          ],
+          "otherwise": [
+            {
+              "type": "scene.goto",
+              "sceneId": "ending-careful"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-brave",
+      "instances": [
+        {
+          "id": "ending-brave-view",
+          "panelId": "ending-brave-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-brave",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ending-careful",
+      "instances": [
+        {
+          "id": "ending-careful-view",
+          "panelId": "ending-careful-panel",
+          "transform": {
+            "x": 0,
+            "y": 0,
+            "width": 1280,
+            "height": 720,
+            "rotation": 0,
+            "opacity": 1,
+            "zIndex": 0,
+            "visible": true
+          }
+        }
+      ],
+      "camera": {
+        "x": 640,
+        "y": 360,
+        "zoom": 1,
+        "rotation": 0
+      },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "end-careful",
+          "trigger": {
+            "type": "scene.enter"
+          },
+          "actions": [
+            {
+              "type": "story.end"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "animations": [
+    {
+      "id": "slide",
+      "sceneId": "animate",
+      "durationMs": 1200,
+      "tracks": [
+        {
+          "target": {
+            "kind": "panel",
+            "instanceId": "animate-card",
+            "property": "x"
+          },
+          "keyframes": [
+            {
+              "atMs": 0,
+              "value": 100,
+              "easing": "linear"
+            },
+            {
+              "atMs": 1200,
+              "value": 900,
+              "easing": "easeInOut"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
