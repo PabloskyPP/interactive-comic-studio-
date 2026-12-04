@@ -9,13 +9,15 @@ export {
   SaveManager,
   type ImportConflictPolicy,
   type ImportOutcome,
+  type CorruptEntry,
   type SaveListEntry,
+  type SaveInventory,
   type SaveManagerOptions,
   type SaveState,
   type SaveStatus,
 } from "./core/save-manager.js";
 export { createSemanticValidator, type SemanticValidator } from "./integration/runtime-save-adapter.js";
 export { serializeSave, safeFileName, type SerializedExport } from "./serialization/export-save.js";
-export { checkImportSize, parseImport, readImportFile, type ParsedImport } from "./serialization/import-save.js";
+export { MAX_IMPORT_DEPTH, checkImportSize, exceedsDepth, parseImport, readImportFile, type ParsedImport } from "./serialization/import-save.js";
 export { downloadExport, requestPersistentStorage } from "./serialization/download.js";
 export { useSaveState } from "./hooks/use-save-state.js";

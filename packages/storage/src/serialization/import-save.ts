@@ -20,13 +20,36 @@ export async function readImportFile(file: { size: number; text(): Promise<strin
   }
 }
 
-/** True if any object in the parsed tree owns a `__proto__` key (only JSON.parse can create one). */
-function hasProtoKey(value: unknown, depth = 0): boolean {
-  if (depth > 64) return true;
-  if (Array.isArray(value)) return value.some((item) => hasProtoKey(item, depth + 1));
+export const MAX_IMPORT_DEPTH = 64;
+const FORBIDDEN_KEYS = ["__proto__", "constructor", "prototype"];
+
+/**
+ * Nesting depth check on the raw text (string-aware), done before JSON.parse so that a hostile file
+ * cannot exhaust the parser's stack. Linear time, no allocation per level.
+ */
+export function exceedsDepth(text: string, max = MAX_IMPORT_DEPTH): boolean {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (inString) {
+      if (c === 92) i++; // backslash: skip the escaped character
+      else if (c === 34) inString = false;
+    } else if (c === 34) inString = true;
+    else if (c === 123 || c === 91) {
+      depth += 1;
+      if (depth > max) return true;
+    } else if (c === 125 || c === 93) depth -= 1;
+  }
+  return false;
+}
+
+/** True if any object in the parsed tree owns a key that could be abused for prototype pollution. */
+function hasForbiddenKey(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some((item) => hasForbiddenKey(item));
   if (value !== null && typeof value === "object") {
-    if (Object.prototype.hasOwnProperty.call(value, "__proto__")) return true;
-    return Object.values(value).some((item) => hasProtoKey(item, depth + 1));
+    if (FORBIDDEN_KEYS.some((key) => Object.prototype.hasOwnProperty.call(value, key))) return true;
+    return Object.values(value).some((item) => hasForbiddenKey(item));
   }
   return false;
 }
@@ -38,13 +61,14 @@ function hasProtoKey(value: unknown, depth = 0): boolean {
 export function parseImport(text: string, limit = MAX_IMPORT_BYTES): StorageResult<ParsedImport> {
   const size = checkImportSize(new TextEncoder().encode(text).byteLength, limit);
   if (!size.ok) return size;
+  if (exceedsDepth(text)) return fail("invalid", "The file is nested too deeply (limit " + MAX_IMPORT_DEPTH + ").");
   let json: unknown;
   try {
     json = JSON.parse(text);
   } catch {
     return fail("not-json", "The file is not valid JSON.");
   }
-  if (hasProtoKey(json)) return fail("invalid", "The file contains forbidden keys.");
+  if (hasForbiddenKey(json)) return fail("invalid", "The file contains forbidden keys.");
   const parsed = ExportEnvelopeSchema.safeParse(json);
   if (!parsed.success) {
     return fail(

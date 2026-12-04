@@ -28,6 +28,9 @@ export type SaveState = {
   error: { code: string; message: string; recoverable: boolean } | undefined;
 };
 
+/** A stored record that cannot be read. It is listed, never restored and never deleted automatically. */
+export type CorruptEntry = { saveId: string; reason: string };
+export type SaveInventory = { saves: SaveListEntry[]; corrupt: CorruptEntry[] };
 export type SaveListEntry = { metadata: SaveMetadata; compatibility: Compatibility };
 export type ImportConflictPolicy = "copy" | "replace" | "cancel";
 export type ImportOutcome = { stored: StoredSave; outcome: "created" | "copied" | "replaced" };
@@ -443,11 +446,33 @@ export class SaveManager {
 
   /** Saves of this project, most recent first. Incompatible ones are listed with their reason. */
   async listSaves(): Promise<StorageResult<SaveListEntry[]>> {
+    const inventory = await this.inspectSaves();
+    return inventory.ok ? ok(inventory.value.saves) : inventory;
+  }
+
+  /** Like `listSaves` but also exposes the unreadable records so the reader can decide about them. */
+  async inspectSaves(): Promise<StorageResult<SaveInventory>> {
     const listing = await this.adapter.listSaves(this.projectId);
     if (!listing.ok) return listing;
-    return ok(
-      listing.value.saves.map((metadata) => ({ metadata, compatibility: checkCompatibility(metadata, this.target()) })),
-    );
+    return ok({
+      saves: listing.value.saves.map((metadata) => ({ metadata, compatibility: checkCompatibility(metadata, this.target()) })),
+      corrupt: listing.value.corrupt.map(({ saveId, reason }) => ({ saveId, reason })),
+    });
+  }
+
+  /**
+   * Deletes an unreadable record, and only after an explicit `confirmed: true`. It refuses healthy
+   * saves (those go through `deleteSave` with its revision check), so it cannot be used to bypass it.
+   * Corrupt data is never repaired, restored or deleted without this call.
+   */
+  async deleteCorrupt(saveId: string, options: { confirmed: boolean }): Promise<StorageResult<boolean>> {
+    if (options.confirmed !== true) return fail("cancelled", "Deleting a corrupt record requires confirmation.");
+    return this.enqueue(saveId, async () => {
+      const current = await this.adapter.getSave(this.projectId, saveId);
+      if (current.ok) return fail("invalid", "The record is readable; use deleteSave instead.");
+      if (current.error.code !== "corrupt") return current;
+      return this.adapter.deleteSave(this.projectId, saveId);
+    });
   }
 
   /**
