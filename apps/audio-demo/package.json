@@ -1,0 +1,20 @@
+{
+  "name": "audio-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4176 --strictPort"
+  },
+  "dependencies": {
+    "@ics/audio": "workspace:*",
+    "@ics/runtime": "workspace:*",
+    "@ics/schema": "workspace:*",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.4"
+  }
+}

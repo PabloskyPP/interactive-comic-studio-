@@ -42,5 +42,11 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },
+    {
+      command: "corepack pnpm build:audio && corepack pnpm --filter audio-demo preview",
+      url: "http://localhost:4176",
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
   ],
 });

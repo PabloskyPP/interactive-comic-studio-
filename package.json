@@ -13,7 +13,9 @@
     "build:animation": "corepack pnpm --filter animation-demo build",
     "test:e2e": "playwright test",
     "dev:storage": "corepack pnpm --filter storage-demo dev",
-    "build:storage": "corepack pnpm --filter storage-demo build"
+    "build:storage": "corepack pnpm --filter storage-demo build",
+    "dev:audio": "corepack pnpm --filter audio-demo dev",
+    "build:audio": "corepack pnpm --filter audio-demo build"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

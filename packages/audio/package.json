@@ -1,0 +1,17 @@
+{
+  "name": "@ics/audio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@ics/runtime": "workspace:*",
+    "@ics/schema": "workspace:*",
+    "react": "19.1.0"
+  },
+  "devDependencies": {
+    "react-dom": "19.1.0"
+  }
+}
