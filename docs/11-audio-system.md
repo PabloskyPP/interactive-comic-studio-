@@ -70,6 +70,10 @@ finalización natural válida se comunica como `audio.finished`; una parada, can
 o error no debe dispararla. El runtime detiene el audio de ámbito `scene` al cambiar de escena
 y conserva el de ámbito `story`; al restaurar una partida no se reproducen voces o efectos
 históricos. El anfitrión sigue siendo responsable de iniciar y avanzar el motor narrativo.
+Si falla una reproducción solicitada por el runtime, se informa el error pero no se fabrica una
+finalización: el runtime puede seguir considerando activa esa reproducción hasta que la historia
+la detenga o abandone la escena. En particular, una voz fallida puede mantener inestable un
+checkpoint; el anfitrión debe ofrecer una vía narrativa de recuperación.
 
 El desbloqueo debe solicitarse directamente desde un gesto real del usuario. La pausa manual y
 la visibilidad son motivos independientes: volver a mostrar una pestaña no debe reanudar una
