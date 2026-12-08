@@ -1,0 +1,115 @@
+{
+  "manifest": {
+    "schemaVersion": "0.1.0",
+    "projectId": "audio-demo",
+    "contentVersion": "1.0.0",
+    "title": "The Lantern on the Pier",
+    "stage": { "width": 1280, "height": 720 },
+    "entrySceneId": "pier",
+    "files": {
+      "assets": "project.json",
+      "variables": "project.json",
+      "chapters": ["project.json"],
+      "panels": ["project.json"],
+      "scenes": ["project.json"],
+      "animations": ["project.json"]
+    }
+  },
+  "assets": [
+    { "id": "pier-image", "kind": "image", "path": "assets/pier.svg", "mime": "image/svg+xml" },
+    { "id": "lantern-image", "kind": "image", "path": "assets/lantern.svg", "mime": "image/svg+xml" },
+    { "id": "music", "kind": "audio", "path": "assets/music.wav", "mime": "audio/wav" },
+    { "id": "music-alt", "kind": "audio", "path": "assets/music-alt.wav", "mime": "audio/wav" },
+    { "id": "ambience", "kind": "audio", "path": "assets/ambience.wav", "mime": "audio/wav" },
+    { "id": "chime", "kind": "audio", "path": "assets/chime.wav", "mime": "audio/wav" },
+    { "id": "voice-placeholder", "kind": "audio", "path": "assets/voice-placeholder.wav", "mime": "audio/wav" }
+  ],
+  "variables": [
+    { "id": "voice-finished", "type": "boolean", "initial": false }
+  ],
+  "chapters": [
+    { "id": "lantern-chapter", "title": "A light in the fog", "sceneIds": ["pier", "lantern"] }
+  ],
+  "panels": [
+    {
+      "id": "pier-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        { "id": "pier-layer", "assetId": "pier-image", "rect": { "x": 0, "y": 0, "width": 1280, "height": 720 }, "opacity": 1, "visible": true, "zIndex": 0 }
+      ],
+      "bubbles": [
+        { "id": "pier-text", "rect": { "x": 80, "y": 60, "width": 650, "height": 120 }, "text": "A lantern flickers at the end of the pier. Follow its light." }
+      ]
+    },
+    {
+      "id": "lantern-panel",
+      "width": 1280,
+      "height": 720,
+      "layers": [
+        { "id": "lantern-layer", "assetId": "lantern-image", "rect": { "x": 0, "y": 0, "width": 1280, "height": 720 }, "opacity": 1, "visible": true, "zIndex": 0 }
+      ],
+      "bubbles": [
+        { "id": "lantern-text", "rect": { "x": 80, "y": 60, "width": 650, "height": 120 }, "text": "The light is still burning. Someone has left it on for you." }
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "pier",
+      "instances": [
+        { "id": "pier-instance", "panelId": "pier-panel", "transform": { "x": 0, "y": 0, "width": 1280, "height": 720, "rotation": 0, "opacity": 1, "zIndex": 0, "visible": true } }
+      ],
+      "camera": { "x": 640, "y": 360, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "pier-audio",
+          "trigger": { "type": "scene.enter" },
+          "actions": [
+            { "type": "audio.play", "assetId": "music", "playbackId": "story-music", "channel": "music", "loop": true, "scope": "story", "volume": 0.35 },
+            { "type": "audio.play", "assetId": "ambience", "playbackId": "pier-ambience", "channel": "ambience", "loop": true, "scope": "scene", "volume": 0.4 },
+            { "type": "audio.play", "assetId": "voice-placeholder", "playbackId": "pier-voice", "channel": "voice", "loop": false, "scope": "scene", "volume": 0.5 }
+          ]
+        },
+        {
+          "id": "voice-cue-finished",
+          "trigger": { "type": "audio.finished", "playbackId": "pier-voice" },
+          "once": true,
+          "actions": [
+            { "type": "variable.set", "variableId": "voice-finished", "value": { "kind": "literal", "value": true } },
+            { "type": "audio.play", "assetId": "chime", "playbackId": "pier-chime", "channel": "effects", "loop": false, "scope": "scene", "volume": 0.5 }
+          ]
+        },
+        {
+          "id": "follow-light",
+          "trigger": { "type": "advance" },
+          "actions": [{ "type": "scene.goto", "sceneId": "lantern" }]
+        }
+      ]
+    },
+    {
+      "id": "lantern",
+      "instances": [
+        { "id": "lantern-instance", "panelId": "lantern-panel", "transform": { "x": 0, "y": 0, "width": 1280, "height": 720, "rotation": 0, "opacity": 1, "zIndex": 0, "visible": true } }
+      ],
+      "camera": { "x": 640, "y": 360, "zoom": 1, "rotation": 0 },
+      "interactions": [],
+      "rules": [
+        {
+          "id": "lantern-audio",
+          "trigger": { "type": "scene.enter" },
+          "actions": [
+            { "type": "audio.play", "assetId": "chime", "playbackId": "lantern-chime", "channel": "effects", "loop": false, "scope": "scene", "volume": 0.5 }
+          ]
+        },
+        {
+          "id": "finish-story",
+          "trigger": { "type": "advance" },
+          "actions": [{ "type": "story.end" }]
+        }
+      ]
+    }
+  ],
+  "animations": []
+}

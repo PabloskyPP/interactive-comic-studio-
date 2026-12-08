@@ -26,5 +26,6 @@ jobs:
       - run: pnpm build:interactions
       - run: pnpm build:animation
       - run: pnpm build:storage
+      - run: pnpm build:audio
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e

@@ -58,6 +58,28 @@ importers:
         specifier: 6.4.4
         version: 6.4.4
 
+  apps/audio-demo:
+    dependencies:
+      '@ics/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@ics/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@ics/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
+    devDependencies:
+      vite:
+        specifier: 6.4.4
+        version: 6.4.4
+
   apps/interactions-demo:
     dependencies:
       '@ics/interactions':
@@ -153,6 +175,22 @@ importers:
       react:
         specifier: 19.1.0
         version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
+
+  packages/audio:
+    dependencies:
+      '@ics/runtime':
+        specifier: workspace:*
+        version: link:../runtime
+      '@ics/schema':
+        specifier: workspace:*
+        version: link:../schema
+      react:
+        specifier: 19.1.0
+        version: 19.1.0
+    devDependencies:
       react-dom:
         specifier: 19.1.0
         version: 19.1.0(react@19.1.0)
